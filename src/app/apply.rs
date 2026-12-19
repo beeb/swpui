@@ -4,6 +4,15 @@ use crate::{
     app::App, config::MatchMode, hash::FileHash, replace, search::FileMatches, types::MatchInfo,
 };
 
+/// The result of a write by `apply_to_file`.
+struct ApplyResult {
+    /// Length of the file content before the replacement.
+    old_len: usize,
+
+    /// The new file content.
+    content: String,
+}
+
 impl App {
     pub fn toggle_skip_file(&mut self) {
         let sel = self.selected_file();
@@ -79,14 +88,29 @@ impl App {
         if m.skip {
             return;
         }
-        if let Err(e) = Self::apply_to_file(
+        let old_end = m.byte_range.end;
+        let res = match Self::apply_to_file(
             fm,
             slice::from_ref(m),
             &replacement,
             self.options.match_mode,
         ) {
-            self.status_message = Some(format!("{}: {e}", fm.path.display()));
-            return;
+            Ok(w) => w,
+            Err(e) => {
+                self.status_message = Some(format!("{}: {e}", fm.path.display()));
+                return;
+            }
+        };
+        // update the other matches
+        fm.hash = FileHash::from_bytes(res.content.as_bytes());
+        let new_len = res.content.len();
+        for m in fm
+            .matches
+            .iter_mut()
+            .filter(|m| m.byte_range.start >= old_end)
+        {
+            m.byte_range.start = m.byte_range.start + new_len - res.old_len;
+            m.byte_range.end = m.byte_range.end + new_len - res.old_len;
         }
         let path_to_remove = fm.path.clone();
         // remove this match from the results
@@ -106,7 +130,7 @@ impl App {
         matches: &[MatchInfo],
         replacement: &str,
         mode: MatchMode,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<ApplyResult> {
         let content = fs::read_to_string(&fm.path)?;
         if FileHash::from_bytes(content.as_bytes()) != fm.hash {
             anyhow::bail!("file modified externally, skipping");
@@ -116,6 +140,9 @@ impl App {
             anyhow::bail!("invalid match offsets, skipping");
         };
         replace::write_file(&fm.path, &new_content)?;
-        Ok(())
+        Ok(ApplyResult {
+            old_len: content.len(),
+            content: new_content,
+        })
     }
 }

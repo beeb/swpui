@@ -118,11 +118,13 @@ impl PreviewRequest {
                 return;
             }
             let byte_ranges: Vec<Range<usize>> = new_matches.iter().map(|m| m.byte_range).collect();
+            // do not cache this data
+            // after `App::apply_single_match`, the app ignores the `Updated` sent below
+            // and keeps the matches it already has
+            // these new matches can have extra ones, for example if `foo` was replaced by `foobar`
+            // if cached, a later `Ready` would show this data, with its extra matches
+            // then the match on screen and the match that would actually get replaced would not be the same
             let data = Arc::new(PreviewData::new(&content, &byte_ranges));
-            {
-                let mut cache = cache.lock().or_panic("poisoned lock");
-                cache.insert(key, Arc::clone(&data));
-            }
             let _ = result_tx.send(PreviewResult::Updated {
                 path: self.path,
                 generation: self.generation,
