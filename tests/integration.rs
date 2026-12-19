@@ -150,7 +150,7 @@ fn invalid_glob_marks_input() {
     force_debounce(&mut app);
     assert!(app.exclude_input.invalid);
     assert!(app.status_message.is_some());
-    assert!(app.options.globs.is_empty());
+    assert_eq!(app.options.globs, GlobFilters::default());
 }
 
 #[test]
