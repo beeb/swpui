@@ -30,16 +30,10 @@ impl fmt::Display for ResponsivePath {
 }
 
 impl ResponsivePath {
-    /// Create a new responsive path (fluid width display), optionally making it relative to some root.
-    ///
-    /// The paths are canonicalized in the constructor for good measure.
-    pub fn new(path: impl AsRef<Path>, root: Option<impl AsRef<Path>>) -> anyhow::Result<Self> {
-        let mut path = dunce::canonicalize(path)?;
-        if let Some(root) = root.map(|p| dunce::canonicalize(p)).transpose()?
-            && let Ok(rel) = path.strip_prefix(root)
-        {
-            path = rel.to_path_buf();
-        }
+    /// Create a new responsive path (fluid width display), relative to `root`.
+    pub fn new(path: impl AsRef<Path>, root: impl AsRef<Path>) -> Self {
+        let path = path.as_ref();
+        let path = path.strip_prefix(root).unwrap_or(path);
         let mut dirs: Vec<_> = path
             .components()
             .flat_map(|comp| match comp {
@@ -54,11 +48,11 @@ impl ResponsivePath {
             })
             .collect();
         let last = dirs.pop();
-        Ok(Self {
+        Self {
             dirs,
             last,
             cache: Cache::default(),
-        })
+        }
     }
 
     /// Format the path, progressively abbreviating to fit `width` display columns.

@@ -206,10 +206,7 @@ impl Preview<'_> {
         self.file.map_or_else(
             || format!("\u{2500}[{digit}]\u{2500}Preview"),
             |fm| {
-                let path_str = fm
-                    .responsive_path
-                    .as_ref()
-                    .map_or(fm.path.to_string_lossy().into(), ToString::to_string);
+                let path_str = fm.responsive_path.to_string();
                 let prefix = format!("\u{2500}[{digit}]\u{2500}Preview: ");
                 let full = format!("{prefix}{path_str}");
                 if full.cell_width() <= title_max {

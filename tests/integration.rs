@@ -12,6 +12,7 @@ use swpui::{
     config::{ConfigResult, MatchMode, Options},
     glob::GlobFilters,
     hash::FileHash,
+    path::ResponsivePath,
     preview::PreviewResult,
     replace::{apply_replacements, effective_replacement, write_file},
     search::{FileMatches, Pattern, find_matches_in_content},
@@ -262,7 +263,7 @@ fn single_apply_refuses_stale_file() {
     app.replace_input.set_text("barbaz");
     app.results.push(FileMatches {
         path: path.clone(),
-        responsive_path: None,
+        responsive_path: ResponsivePath::new(&path, dir.path()),
         matches: vec![
             MatchInfo::new(Range::from(0..3), Box::new([])),
             MatchInfo::new(Range::from(4..7), Box::new([])),
@@ -288,7 +289,7 @@ fn stale_preview_result_ignored() {
     app.generation = 2;
     app.results.push(FileMatches {
         path: path.clone(),
-        responsive_path: None,
+        responsive_path: ResponsivePath::new(&path, dir.path()),
         matches: vec![MatchInfo::new(Range::from(0..3), Box::new([]))],
         hash: FileHash::from_bytes(b"foo\n"),
     });
