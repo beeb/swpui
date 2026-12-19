@@ -72,9 +72,6 @@ impl<'c, 'r> Replacement<'c, 'r> {
         if !self.mode.is_regex() || !self.repl_template.contains('$') {
             return Cow::Borrowed(self.repl_template);
         }
-        if self.captures.is_empty() && !self.repl_template.contains("$0") {
-            return Cow::Borrowed(self.repl_template);
-        }
         let mut result = String::with_capacity(self.repl_template.len());
         let mut chars = self.repl_template.chars().peekable();
         while let Some(c) = chars.next() {
@@ -769,9 +766,9 @@ mod tests {
     }
 
     #[test]
-    fn captures_empty_captures_borrows() {
+    fn captures_expand_without_groups() {
         let info = make_match(0, 0);
-        assert_matches!(expand(&info, "$1 ref"), Cow::Borrowed(_));
+        assert_eq!(expand(&info, "$$5 $1 ref"), "$5  ref");
     }
 
     #[test]
