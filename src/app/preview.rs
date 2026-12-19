@@ -14,17 +14,17 @@ impl App {
     }
 
     pub fn dispatch_preview(&mut self) {
-        if self.results.is_empty() {
+        let active_idx = self.selected_file();
+        let Some(active) = self.results.get(active_idx) else {
             self.reset_preview_state();
             return;
-        }
-        let active_idx = self.selected_file();
-        let active_path = self.results[active_idx].path.clone();
-        let next_path = self.results.get(active_idx + 1).map(|fm| fm.path.clone());
-        let prev_path = active_idx
-            .checked_sub(1)
-            .and_then(|i| self.results.get(i).map(|fm| fm.path.clone()));
-        let wanted = [Some(active_path.clone()), next_path, prev_path];
+        };
+        let wanted_files = [
+            Some(active),
+            self.results.get(active_idx + 1),
+            active_idx.checked_sub(1).and_then(|i| self.results.get(i)),
+        ];
+        let wanted = wanted_files.map(|fm| fm.map(|fm| fm.path.clone()));
         self.preview_wanted
             .write()
             .or_panic("poisoned lock")
@@ -35,20 +35,17 @@ impl App {
 
         let pattern = self.search_input.text().to_string();
         let mode = self.options.match_mode;
-        for slot in wanted.iter().flatten() {
-            if self.preview.has_data(slot) {
+        for fm in wanted_files.into_iter().flatten() {
+            if self.preview.has_data(&fm.path) {
                 // data is already available
                 continue;
             }
-            let Some(fm) = self.results.iter().find(|fm| &fm.path == slot) else {
-                continue;
-            };
             let byte_ranges: Box<[Range<usize>]> =
                 fm.matches.iter().map(|m| m.byte_range).collect();
             let _ = self
                 .preview_cmd_tx
                 .send(PreviewCommand::Request(PreviewRequest {
-                    path: slot.clone(),
+                    path: fm.path.clone(),
                     byte_ranges,
                     hash: fm.hash,
                     pattern: pattern.clone(),
@@ -57,7 +54,7 @@ impl App {
                 }));
         }
         self.preview
-            .set_loading(!self.preview.has_data(&active_path));
+            .set_loading(!self.preview.has_data(&active.path));
     }
 
     pub fn poll_preview_results(&mut self) {
