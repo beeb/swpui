@@ -296,7 +296,7 @@ mod tests {
             "#},
         );
         let loader = Loader::default().merge_file(&path);
-        assert!(loader.warnings.is_empty());
+        assert_eq!(loader.warnings, Vec::<String>::new());
         assert_eq!(loader.options.match_mode, MatchMode::Regex);
         assert!(!loader.options.include_hidden);
         assert!(loader.options.include_gitignored);
@@ -334,7 +334,7 @@ mod tests {
             "#},
         );
         let loader = Loader::default().merge_file(&path);
-        assert!(loader.warnings.is_empty());
+        assert_eq!(loader.warnings, Vec::<String>::new());
         assert_eq!(
             loader.options.globs.include,
             vec!["src/**".to_string(), "*.rs".to_string()]
@@ -398,7 +398,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("nope.toml");
         let loader = Loader::default().merge_file(&path);
-        assert!(loader.warnings.is_empty());
+        assert_eq!(loader.warnings, Vec::<String>::new());
         assert_eq!(loader.options, Options::default());
     }
 

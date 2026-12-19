@@ -1,11 +1,14 @@
-use rat_widget::{list::List, scrolled::Scroll};
+use rat_widget::{
+    list::{List, ListItem},
+    scrolled::Scroll,
+};
 use ratatui::{
     Frame,
     layout::Rect,
     style::{Color, Modifier, Style},
     symbols::border,
     text::Line,
-    widgets::{Block, ListItem, Paragraph, StatefulWidget as _},
+    widgets::{Block, Paragraph, StatefulWidget as _},
 };
 
 use super::focused_border_style;

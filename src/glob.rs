@@ -122,7 +122,7 @@ mod tests {
     fn parse_brace_aware() {
         let f = GlobFilters::parse("*.{rs,toml}, docs/**", "");
         assert_eq!(f.include, pats(&["*.{rs,toml}", "docs/**"]));
-        assert!(f.exclude.is_empty());
+        assert_eq!(f.exclude, Vec::<String>::new());
     }
 
     #[test]

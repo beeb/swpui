@@ -24,7 +24,7 @@ impl<'a> TruncatedLine<'a> {
 
         let before_w = before.cell_width();
         let matched_w = matched.cell_width();
-        let replacement_w = replacement.map_or(0, CellWidth::cell_width);
+        let replacement_w = replacement.map_or_default(CellWidth::cell_width);
         let after_w = after.cell_width();
         let total_w = before_w + matched_w + replacement_w + after_w;
 

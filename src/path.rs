@@ -107,11 +107,7 @@ impl ResponsivePath {
 
     /// Checks whether the path would fit with each segment being `truncate` chars (and filename not abbreviated)
     fn fits(&self, truncate: Option<u16>, width: u16) -> bool {
-        let last_w = self
-            .last
-            .as_ref()
-            .map(|s| s.cell_width())
-            .unwrap_or_default();
+        let last_w = self.last.as_ref().map_or_default(|s| s.cell_width());
         self.dir_prefix_width(truncate) + last_w <= width
     }
 
