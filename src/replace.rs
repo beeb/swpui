@@ -216,7 +216,7 @@ pub fn apply_replacements(
     let mut result = String::with_capacity(content.len());
     let mut last = 0;
     for m in active {
-        let match_range = m.byte_range.as_range();
+        let match_range = m.byte_range;
         // `get` returns `None` when the match starts before the end
         let before = content.get(last..match_range.start)?;
         let _ = content.get(match_range)?;
@@ -306,11 +306,10 @@ mod tests {
     use std::{assert_matches, fs, ops};
 
     use super::*;
-    use crate::types::ByteRange;
 
     fn make_match(start: usize, end: usize) -> MatchInfo {
         MatchInfo {
-            byte_range: ByteRange::new(start, end),
+            byte_range: Range::from(start..end),
             skip: false,
             captures: Box::new([]),
         }
