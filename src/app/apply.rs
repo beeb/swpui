@@ -116,7 +116,10 @@ impl App {
         if FileHash::from_bytes(content.as_bytes()) != fm.hash {
             anyhow::bail!("file modified externally, skipping");
         }
-        let new_content = replace::apply_replacements(content, matches, replacement, mode);
+        let Some(new_content) = replace::apply_replacements(&content, matches, replacement, mode)
+        else {
+            anyhow::bail!("invalid match offsets, skipping");
+        };
         replace::write_file(&fm.path, &new_content)?;
         Ok(())
     }
