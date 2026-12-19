@@ -1,6 +1,7 @@
 use std::{
     fs,
     io::Write as _,
+    range::Range,
     sync::atomic::AtomicUsize,
     time::{Duration, Instant},
 };
@@ -13,7 +14,7 @@ use swpui::{
     hash::FileHash,
     replace::{apply_replacements, effective_replacement, write_file},
     search::{FileMatches, Pattern, find_matches_in_content},
-    types::{ByteRange, MatchInfo, Pane},
+    types::{MatchInfo, Pane},
 };
 
 fn create_test_dir(files: &[(&str, &str)]) -> tempfile::TempDir {
@@ -98,7 +99,7 @@ fn multiline_search_and_replace_workflow() {
     )
     .unwrap();
     assert_eq!(matches.len(), 1);
-    assert_eq!(&content[matches[0].byte_range.as_range()], "bar\nbaz");
+    assert_eq!(&content[matches[0].byte_range], "bar\nbaz");
 
     let replacement = effective_replacement(r"BAR\nBAZ", MatchMode::RegexMultiline);
     let new_content =
@@ -262,8 +263,8 @@ fn single_apply_refuses_stale_file() {
         path: path.clone(),
         responsive_path: None,
         matches: vec![
-            MatchInfo::new(ByteRange::new(0, 3), Box::new([])),
-            MatchInfo::new(ByteRange::new(4, 7), Box::new([])),
+            MatchInfo::new(Range::from(0..3), Box::new([])),
+            MatchInfo::new(Range::from(4..7), Box::new([])),
         ],
         hash: FileHash::from_bytes(content.as_bytes()),
     });

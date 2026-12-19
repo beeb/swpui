@@ -1,10 +1,9 @@
-use std::path::Path;
+use std::{path::Path, range::Range};
 
 use crate::{
     app::App,
     prelude::OrPanic as _,
     preview::{PreviewCommand, PreviewRequest, PreviewResult},
-    types::ByteRange,
 };
 
 impl App {
@@ -44,7 +43,8 @@ impl App {
             let Some(fm) = self.results.iter().find(|fm| &fm.path == slot) else {
                 continue;
             };
-            let byte_ranges: Box<[ByteRange]> = fm.matches.iter().map(|m| m.byte_range).collect();
+            let byte_ranges: Box<[Range<usize>]> =
+                fm.matches.iter().map(|m| m.byte_range).collect();
             self.preview_generation += 1;
             let _ = self
                 .preview_cmd_tx

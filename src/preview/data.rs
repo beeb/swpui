@@ -1,6 +1,6 @@
-use std::{borrow::Cow, ops::Range};
+use std::{borrow::Cow, range::Range};
 
-use crate::types::{ByteRange, MatchInfo};
+use crate::types::MatchInfo;
 
 /// Number of context lines kept on either side of a match.
 pub const CONTEXT_LINES: usize = 2;
@@ -20,7 +20,7 @@ pub struct PreviewData {
 impl PreviewData {
     /// Build rich preview data for a file given its content and the byte ranges of each match.
     #[must_use]
-    pub fn new(content: &str, byte_ranges: &[ByteRange]) -> Self {
+    pub fn new(content: &str, byte_ranges: &[Range<usize>]) -> Self {
         let mut line_starts: Vec<usize> = std::iter::once(0)
             .chain(memchr::memchr_iter(b'\n', content.as_bytes()).map(|i| i + 1))
             .collect();
@@ -64,7 +64,7 @@ impl PreviewMatch {
         content: &str,
         line_starts: &[usize],
         num_lines: usize,
-        range: ByteRange,
+        range: Range<usize>,
         line_idx: usize,
     ) -> PreviewMatch {
         let get_line = |idx: usize| -> &str {
@@ -79,7 +79,7 @@ impl PreviewMatch {
             .map(|i| ContextLine::from_content(content, line_starts, i))
             .collect();
 
-        let line_idx_end = if range.len() > 1024 {
+        let line_idx_end = if range.end - range.start > 1024 {
             line_starts.partition_point(|&s| s < range.end) - 1
         } else {
             line_starts[line_idx + 1..]
@@ -148,7 +148,7 @@ impl PreviewMatch {
         match &self.kind {
             PreviewMatchKind::SingleLine { line_content, .. } => (
                 Cow::Borrowed(line_content.as_ref()),
-                self.match_col_start..self.match_col_end,
+                (self.match_col_start..self.match_col_end).into(),
             ),
             PreviewMatchKind::MultiLine { matched_lines, .. } => {
                 let stitched: String = matched_lines
@@ -158,7 +158,7 @@ impl PreviewMatch {
                     .join("\n");
                 let last_line_len = matched_lines.last().map_or_default(|l| l.len());
                 let end = stitched.len() - (last_line_len - self.match_col_end);
-                (Cow::Owned(stitched), self.match_col_start..end)
+                (Cow::Owned(stitched), (self.match_col_start..end).into())
             }
         }
     }
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn build_preview_single_line() {
         let content = "hello world\n";
-        let data = PreviewData::new(content, &[ByteRange::new(0, 5)]);
+        let data = PreviewData::new(content, &[Range::from(0..5)]);
         assert_eq!(data.matches.len(), 1);
         let m = &data.matches[0];
         assert_eq!(m.match_col_start, 0);
@@ -309,7 +309,7 @@ mod tests {
     fn build_preview_context_before_and_after() {
         let content = "a\nb\nc\nmatch\nd\ne\nf\n";
         let pos = content.find("match").unwrap();
-        let data = PreviewData::new(content, &[ByteRange::new(pos, pos + 5)]);
+        let data = PreviewData::new(content, &[Range::from(pos..pos + 5)]);
         let m = &data.matches[0];
         assert_eq!(m.context_before.len(), CONTEXT_LINES);
         assert_eq!(&*m.context_before[0].content, "b");
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn build_preview_multiline_match() {
         let content = "foo\nbar\nbaz\n";
-        let data = PreviewData::new(content, &[ByteRange::new(0, 7)]);
+        let data = PreviewData::new(content, &[Range::from(0..7)]);
         let m = &data.matches[0];
         let PreviewMatchKind::MultiLine {
             line_number_start,
@@ -340,7 +340,7 @@ mod tests {
         let suffix = "b".repeat(200);
         let content = format!("{prefix}NEEDLE{suffix}\n");
         let pos = content.find("NEEDLE").unwrap();
-        let data = PreviewData::new(&content, &[ByteRange::new(pos, pos + 6)]);
+        let data = PreviewData::new(&content, &[Range::from(pos..pos + 6)]);
         let m = &data.matches[0];
         let PreviewMatchKind::SingleLine { line_content, .. } = &m.kind else {
             panic!("expected SingleLine");
@@ -355,7 +355,7 @@ mod tests {
     fn build_preview_strips_crlf_line_endings() {
         let content = "a\r\nb\r\nc\r\nmatch\r\nd\r\ne\r\n";
         let pos = content.find("match").unwrap();
-        let data = PreviewData::new(content, &[ByteRange::new(pos, pos + 5)]);
+        let data = PreviewData::new(content, &[Range::from(pos..pos + 5)]);
         let m = &data.matches[0];
 
         assert_eq!(&*m.context_before[0].content, "b");
@@ -378,7 +378,7 @@ mod tests {
         let content = "foo bar\r\nbaz\r\n";
         let lf_byte = 8;
         let baz_end = 12;
-        let data = PreviewData::new(content, &[ByteRange::new(lf_byte, baz_end)]);
+        let data = PreviewData::new(content, &[Range::from(lf_byte..baz_end)]);
         let m = &data.matches[0];
         let PreviewMatchKind::MultiLine { matched_lines, .. } = &m.kind else {
             panic!("expected MultiLine");
@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn build_preview_strips_crlf_in_multiline_match() {
         let content = "foo\r\nbar\r\nbaz\r\n";
-        let data = PreviewData::new(content, &[ByteRange::new(0, 8)]);
+        let data = PreviewData::new(content, &[Range::from(0..8)]);
         let m = &data.matches[0];
         let PreviewMatchKind::MultiLine { matched_lines, .. } = &m.kind else {
             panic!("expected MultiLine");
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn build_preview_size_bytes_nonzero() {
         let content = "hello world\n";
-        let data = PreviewData::new(content, &[ByteRange::new(0, 5)]);
+        let data = PreviewData::new(content, &[Range::from(0..5)]);
         assert!(data.size > 0);
     }
 
@@ -415,7 +415,7 @@ mod tests {
 
     fn make_info() -> MatchInfo {
         MatchInfo {
-            byte_range: ByteRange::new(0, 5),
+            byte_range: Range::from(0..5),
             skip: false,
             captures: Box::new([]),
         }

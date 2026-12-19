@@ -2,6 +2,7 @@ use std::{
     fs,
     io::{self, Read as _},
     path::{Path, PathBuf},
+    range::Range,
     sync::{Arc, Mutex, RwLock, atomic::AtomicUsize, mpsc},
 };
 
@@ -11,7 +12,7 @@ use crate::{
     prelude::OrPanic as _,
     preview::{cache::PreviewCache, data::PreviewData},
     search::{MAX_MATCHES, Pattern, find_matches_in_content},
-    types::{ByteRange, MatchInfo},
+    types::MatchInfo,
 };
 
 /// Number of workers is based on the fact that the wanted set has 3 items at most
@@ -25,7 +26,7 @@ pub type WantedSet = Arc<RwLock<[Option<PathBuf>; NUM_WORKERS]>>;
 #[derive(Debug, Clone)]
 pub struct PreviewRequest {
     pub path: PathBuf,
-    pub byte_ranges: Box<[ByteRange]>,
+    pub byte_ranges: Box<[Range<usize>]>,
     pub hash: FileHash,
     pub pattern: String,
     pub mode: MatchMode,
@@ -225,7 +226,7 @@ fn handle_request(
             });
             return;
         }
-        let byte_ranges: Vec<ByteRange> = new_matches.iter().map(|m| m.byte_range).collect();
+        let byte_ranges: Vec<Range<usize>> = new_matches.iter().map(|m| m.byte_range).collect();
         let data = Arc::new(PreviewData::new(&content, &byte_ranges));
         {
             let mut cache = cache.lock().or_panic("poisoned lock");
@@ -312,7 +313,7 @@ mod tests {
         cmd_tx
             .send(PreviewCommand::Request(PreviewRequest {
                 path: path.clone(),
-                byte_ranges: vec![ByteRange::new(0, 5)].into(),
+                byte_ranges: vec![Range::from(0..5)].into(),
                 hash,
                 pattern: "hello".to_string(),
                 mode: MatchMode::Literal,
@@ -345,7 +346,7 @@ mod tests {
         cmd_tx
             .send(PreviewCommand::Request(PreviewRequest {
                 path: path.clone(),
-                byte_ranges: vec![ByteRange::new(0, 5)].into(),
+                byte_ranges: vec![Range::from(0..5)].into(),
                 hash,
                 pattern: "hello".to_string(),
                 mode: MatchMode::Literal,
@@ -371,7 +372,7 @@ mod tests {
         cmd_tx
             .send(PreviewCommand::Request(PreviewRequest {
                 path: path.clone(),
-                byte_ranges: vec![ByteRange::new(0, 3)].into(),
+                byte_ranges: vec![Range::from(0..3)].into(),
                 hash: stale_hash,
                 pattern: "foo".to_string(),
                 mode: MatchMode::Literal,
@@ -430,7 +431,7 @@ mod tests {
         cmd_tx
             .send(PreviewCommand::Request(PreviewRequest {
                 path: path.clone(),
-                byte_ranges: vec![ByteRange::new(0, 5)].into(),
+                byte_ranges: vec![Range::from(0..5)].into(),
                 hash: FileHash::default(),
                 pattern: "x".to_string(),
                 mode: MatchMode::Literal,
@@ -459,7 +460,7 @@ mod tests {
         cmd_tx
             .send(PreviewCommand::Request(PreviewRequest {
                 path: path.clone(),
-                byte_ranges: vec![ByteRange::new(0, 3)].into(),
+                byte_ranges: vec![Range::from(0..3)].into(),
                 hash: original_hash,
                 pattern: "foo".to_string(),
                 mode: MatchMode::Literal,
@@ -476,7 +477,7 @@ mod tests {
         cmd_tx
             .send(PreviewCommand::Request(PreviewRequest {
                 path: path.clone(),
-                byte_ranges: vec![ByteRange::new(0, 3)].into(),
+                byte_ranges: vec![Range::from(0..3)].into(),
                 hash: original_hash,
                 pattern: "foo".to_string(),
                 mode: MatchMode::Literal,

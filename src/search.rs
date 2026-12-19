@@ -2,6 +2,7 @@ use std::{
     fs,
     num::NonZero,
     path::PathBuf,
+    range::Range,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -22,7 +23,7 @@ use crate::{
     glob::GlobFilters,
     hash::FileHash,
     path::ResponsivePath,
-    types::{ByteRange, MatchInfo},
+    types::MatchInfo,
 };
 
 pub struct SearchRequest {
@@ -355,7 +356,7 @@ pub fn find_matches_in_content(
 
 /// A match's byte range plus any captured groups (empty for non-regex patterns).
 struct RawMatch {
-    range: ByteRange,
+    range: Range<usize>,
     captures: Box<[Box<str>]>,
 }
 
@@ -364,7 +365,7 @@ fn find_byte_ranges(content: &str, pattern: &Pattern) -> Vec<RawMatch> {
         Pattern::Empty => Vec::new(),
         Pattern::Literal(pattern) => memchr::memmem::find_iter(content.as_bytes(), pattern)
             .map(|pos| RawMatch {
-                range: ByteRange::new(pos, pos + pattern.len()),
+                range: Range::from(pos..pos + pattern.len()),
                 captures: Box::new([]),
             })
             .collect(),
@@ -379,7 +380,7 @@ fn find_byte_ranges(content: &str, pattern: &Pattern) -> Vec<RawMatch> {
                     })
                     .collect();
                 Some(RawMatch {
-                    range: ByteRange::new(full.start(), full.end()),
+                    range: full.range().into(),
                     captures: groups,
                 })
             })
@@ -387,7 +388,7 @@ fn find_byte_ranges(content: &str, pattern: &Pattern) -> Vec<RawMatch> {
         Pattern::Regex(re) => re
             .find_iter(content)
             .map(|m| RawMatch {
-                range: ByteRange::new(m.start(), m.end()),
+                range: m.range().into(),
                 captures: Box::new([]),
             })
             .collect(),
@@ -507,12 +508,12 @@ mod tests {
             responsive_path: None,
             matches: vec![
                 MatchInfo {
-                    byte_range: ByteRange::new(0, 3),
+                    byte_range: Range::from(0..3),
                     skip: false,
                     captures: Box::new([]),
                 },
                 MatchInfo {
-                    byte_range: ByteRange::new(10, 13),
+                    byte_range: Range::from(10..13),
                     skip: true,
                     captures: Box::new([]),
                 },

@@ -2,41 +2,10 @@ use std::range::Range;
 
 use ratatui::layout::{Position, Rect};
 
-/// A half-open `[start, end)` byte range within a file's content.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ByteRange {
-    pub start: usize,
-    pub end: usize,
-}
-
-impl ByteRange {
-    #[must_use]
-    pub fn new(start: usize, end: usize) -> Self {
-        Self { start, end }
-    }
-
-    #[must_use]
-    pub fn len(self) -> usize {
-        self.end - self.start
-    }
-
-    #[must_use]
-    pub fn is_empty(self) -> bool {
-        self.start == self.end
-    }
-
-    #[must_use]
-    pub fn as_range(self) -> Range<usize> {
-        Range {
-            start: self.start,
-            end: self.end,
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct MatchInfo {
-    pub byte_range: ByteRange,
+    /// Byte range of the match within the file content.
+    pub byte_range: Range<usize>,
     pub skip: bool,
     /// Captured groups from regex matches. Index 0 = full match ($0), 1..=9 = groups.
     /// Empty in non-regex modes.
@@ -45,7 +14,7 @@ pub struct MatchInfo {
 
 impl MatchInfo {
     #[must_use]
-    pub fn new(byte_range: ByteRange, captures: Box<[Box<str>]>) -> Self {
+    pub fn new(byte_range: Range<usize>, captures: Box<[Box<str>]>) -> Self {
         Self {
             byte_range,
             skip: false,
