@@ -184,9 +184,7 @@ impl SearchWorker {
 
     fn walk_files(&mut self, opts: WalkOptions) {
         let (tx, rx) = mpsc::channel();
-        let threads = std::thread::available_parallelism()
-            .map_or(1, NonZero::get)
-            .min(12);
+        let threads = self.pool.current_num_threads();
         let WalkOptions {
             include_hidden,
             include_gitignored,
@@ -258,7 +256,7 @@ impl SearchWorker {
             "search started"
         );
         let pattern = match Pattern::new(&request.pattern, request.mode) {
-            Ok(p) => Arc::new(p),
+            Ok(p) => p,
             Err(e) => {
                 let _ = self.result_tx.send(SearchResult::Error {
                     generation: request.generation,
