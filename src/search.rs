@@ -1,7 +1,8 @@
 use std::{
     fs,
+    io::{self, Read as _},
     num::NonZero,
-    path::PathBuf,
+    path::{Path, PathBuf},
     range::Range,
     sync::{
         Arc,
@@ -12,6 +13,9 @@ use std::{
 
 pub const MAX_FILES: usize = 250_000;
 pub const MAX_MATCHES: usize = 1_000_000;
+
+/// Number of bytes read at the start of a file to check if it is binary.
+const BINARY_SNIFF_BYTES: u64 = 8 * 1024;
 
 use ignore::{WalkBuilder, WalkState, overrides::Override};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
@@ -279,7 +283,7 @@ impl SearchWorker {
                     return Err(());
                 }
 
-                let Ok(content) = fs::read_to_string(path) else {
+                let Ok(Some(content)) = read_text(path) else {
                     return Ok(());
                 };
 
@@ -348,6 +352,24 @@ pub fn find_matches_in_content(
     }
 
     matches
+}
+
+/// Read a text file, or return `None` if it looks binary.
+///
+/// A file is binary if its first bytes contain a NUL byte. This avoids reading big binary files in full.
+fn read_text(path: &Path) -> io::Result<Option<String>> {
+    let mut file = fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take(BINARY_SNIFF_BYTES)
+        .read_to_end(&mut bytes)?;
+    if memchr::memchr(0, &bytes).is_some() {
+        return Ok(None);
+    }
+    file.read_to_end(&mut bytes)?;
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
 /// A match's byte range plus any captured groups (empty for non-regex patterns).
@@ -588,6 +610,17 @@ mod tests {
             usize::MAX,
         );
         assert!(matches.is_empty());
+    }
+
+    #[test]
+    fn read_text_skips_binary() {
+        let dir = TempDir::new().unwrap();
+        let bin = dir.path().join("a.bin");
+        fs::write(&bin, b"needle\0needle").unwrap();
+        assert!(read_text(&bin).unwrap().is_none());
+        let txt = dir.path().join("a.txt");
+        fs::write(&txt, "needle\n").unwrap();
+        assert_eq!(read_text(&txt).unwrap().as_deref(), Some("needle\n"));
     }
 
     #[test]

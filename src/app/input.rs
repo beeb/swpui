@@ -261,16 +261,13 @@ impl App {
             KeyCode::Char('q') => self.exit = true,
             KeyCode::Char('s') => self.toggle_skip_file(),
             KeyCode::Char('f') => self.apply_file(),
-            KeyCode::Char(c) => {
-                // TODO: rewrite as if-let guard when updating to rust 1.95
-                if let Some(pane) = Pane::from_digit(c) {
-                    match pane {
-                        Pane::SearchInput | Pane::ReplaceInput => self.filter_view = false,
-                        Pane::IncludeInput | Pane::ExcludeInput => self.filter_view = true,
-                        Pane::FileList | Pane::Preview => {}
-                    }
-                    self.focused_pane = pane;
+            KeyCode::Char(c) if let Some(pane) = Pane::from_digit(c) => {
+                match pane {
+                    Pane::SearchInput | Pane::ReplaceInput => self.filter_view = false,
+                    Pane::IncludeInput | Pane::ExcludeInput => self.filter_view = true,
+                    Pane::FileList | Pane::Preview => {}
                 }
+                self.focused_pane = pane;
             }
             _ => {}
         }
