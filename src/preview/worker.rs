@@ -10,7 +10,10 @@ use crate::{
     config::MatchMode,
     hash::FileHash,
     prelude::OrPanic as _,
-    preview::{cache::PreviewCache, data::PreviewData},
+    preview::{
+        cache::{Key, PreviewCache},
+        data::PreviewData,
+    },
     search::{MAX_MATCHES, Pattern, find_matches_in_content},
     types::MatchInfo,
 };
@@ -31,6 +34,115 @@ pub struct PreviewRequest {
     pub pattern: String,
     pub mode: MatchMode,
     pub generation: u64,
+}
+
+impl PreviewRequest {
+    fn handle(
+        self,
+        result_tx: &mpsc::Sender<PreviewResult>,
+        cache: &Mutex<PreviewCache>,
+        wanted: &WantedSet,
+    ) {
+        if !path_is_wanted(wanted, &self.path) {
+            return;
+        }
+
+        // read the file first so we can use the actual on-disk hash as the cache key
+        // using self.content_hash for the lookup would cause stale hits when the file
+        // changes externally after the preview was cached
+        let (content, content_hash) = match read_file_with_cancel(&self.path, wanted) {
+            Ok(Some(pair)) => pair,
+            Ok(None) => return, // this file is not in the wanted set anymore
+            Err(e) => {
+                let _ = result_tx.send(PreviewResult::Error {
+                    path: self.path,
+                    generation: self.generation,
+                    message: e.to_string(),
+                });
+                return;
+            }
+        };
+
+        // return cached data if available
+        let key = Key {
+            path: self.path.clone(),
+            hash: content_hash,
+            generation: self.generation,
+        };
+        let maybe_data = {
+            let mut cache = cache.lock().or_panic("poisoned lock");
+            cache.get(&key)
+        };
+        if let Some(data) = maybe_data {
+            let _ = result_tx.send(PreviewResult::Ready {
+                path: self.path,
+                generation: self.generation,
+                data,
+            });
+            return;
+        }
+
+        if content_hash == self.hash {
+            // file hasn't changed since the search ran, construct preview data
+            let data = Arc::new(PreviewData::new(&content, &self.byte_ranges));
+            {
+                let mut cache = cache.lock().or_panic("poisoned lock");
+                cache.insert(key, Arc::clone(&data));
+            }
+            let _ = result_tx.send(PreviewResult::Ready {
+                path: self.path,
+                generation: self.generation,
+                data,
+            });
+        } else {
+            // file has changed, let's refresh the search results for it before building the preview data
+            let pattern = match Pattern::new(&self.pattern, self.mode) {
+                Ok(p) => p,
+                Err(e) => {
+                    let _ = result_tx.send(PreviewResult::Error {
+                        path: self.path,
+                        generation: self.generation,
+                        message: e.to_string(),
+                    });
+                    return;
+                }
+            };
+            let counter = AtomicUsize::new(0);
+            let new_matches =
+                match find_matches_in_content(&content, &pattern, &counter, MAX_MATCHES) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        let _ = result_tx.send(PreviewResult::Error {
+                            path: self.path,
+                            generation: self.generation,
+                            message: e.to_string(),
+                        });
+                        return;
+                    }
+                };
+            if new_matches.is_empty() {
+                // file is not interesting anymore, no matches
+                let _ = result_tx.send(PreviewResult::Removed {
+                    path: self.path,
+                    generation: self.generation,
+                });
+                return;
+            }
+            let byte_ranges: Vec<Range<usize>> = new_matches.iter().map(|m| m.byte_range).collect();
+            let data = Arc::new(PreviewData::new(&content, &byte_ranges));
+            {
+                let mut cache = cache.lock().or_panic("poisoned lock");
+                cache.insert(key, Arc::clone(&data));
+            }
+            let _ = result_tx.send(PreviewResult::Updated {
+                path: self.path,
+                generation: self.generation,
+                matches: new_matches,
+                hash: content_hash,
+                data,
+            });
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -67,6 +179,19 @@ pub enum PreviewResult {
         generation: u64,
         message: String,
     },
+}
+
+impl PreviewResult {
+    /// The search generation of the request that made this result.
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        match self {
+            Self::Ready { generation, .. }
+            | Self::Updated { generation, .. }
+            | Self::Removed { generation, .. }
+            | Self::Error { generation, .. } => *generation,
+        }
+    }
 }
 
 pub struct PreviewWorker {
@@ -135,110 +260,9 @@ fn worker_loop(
                 cache.invalidate(&path);
             }
             PreviewCommand::Request(req) => {
-                handle_request(req, result_tx, cache, wanted);
+                req.handle(result_tx, cache, wanted);
             }
         }
-    }
-}
-
-fn handle_request(
-    req: PreviewRequest,
-    result_tx: &mpsc::Sender<PreviewResult>,
-    cache: &Mutex<PreviewCache>,
-    wanted: &WantedSet,
-) {
-    if !path_is_wanted(wanted, &req.path) {
-        return;
-    }
-
-    // read the file first so we can use the actual on-disk hash as the cache key
-    // using req.content_hash for the lookup would cause stale hits when the file
-    // changes externally after the preview was cached
-    let (content, content_hash) = match read_file_with_cancel(&req.path, wanted) {
-        Ok(Some(pair)) => pair,
-        Ok(None) => return, // this file is not in the wanted set anymore
-        Err(e) => {
-            let _ = result_tx.send(PreviewResult::Error {
-                path: req.path,
-                generation: req.generation,
-                message: e.to_string(),
-            });
-            return;
-        }
-    };
-
-    // return cached data if available
-    let maybe_data = {
-        let mut cache = cache.lock().or_panic("poisoned lock");
-        cache.get(&req.path, &content_hash)
-    };
-    if let Some(data) = maybe_data {
-        let _ = result_tx.send(PreviewResult::Ready {
-            path: req.path,
-            generation: req.generation,
-            data,
-        });
-        return;
-    }
-
-    if content_hash == req.hash {
-        // file hasn't changed since the search ran, construct preview data
-        let data = Arc::new(PreviewData::new(&content, &req.byte_ranges));
-        {
-            let mut cache = cache.lock().or_panic("poisoned lock");
-            cache.insert(req.path.clone(), content_hash, Arc::clone(&data));
-        }
-        let _ = result_tx.send(PreviewResult::Ready {
-            path: req.path,
-            generation: req.generation,
-            data,
-        });
-    } else {
-        // file has changed, let's refresh the search results for it before building the preview data
-        let pattern = match Pattern::new(&req.pattern, req.mode) {
-            Ok(p) => p,
-            Err(e) => {
-                let _ = result_tx.send(PreviewResult::Error {
-                    path: req.path,
-                    generation: req.generation,
-                    message: e.to_string(),
-                });
-                return;
-            }
-        };
-        let counter = AtomicUsize::new(0);
-        let new_matches = match find_matches_in_content(&content, &pattern, &counter, MAX_MATCHES) {
-            Ok(m) => m,
-            Err(e) => {
-                let _ = result_tx.send(PreviewResult::Error {
-                    path: req.path,
-                    generation: req.generation,
-                    message: e.to_string(),
-                });
-                return;
-            }
-        };
-        if new_matches.is_empty() {
-            // file is not interesting anymore, no matches
-            let _ = result_tx.send(PreviewResult::Removed {
-                path: req.path,
-                generation: req.generation,
-            });
-            return;
-        }
-        let byte_ranges: Vec<Range<usize>> = new_matches.iter().map(|m| m.byte_range).collect();
-        let data = Arc::new(PreviewData::new(&content, &byte_ranges));
-        {
-            let mut cache = cache.lock().or_panic("poisoned lock");
-            cache.insert(req.path.clone(), content_hash, Arc::clone(&data));
-        }
-        let _ = result_tx.send(PreviewResult::Updated {
-            path: req.path,
-            generation: req.generation,
-            matches: new_matches,
-            hash: content_hash,
-            data,
-        });
     }
 }
 
@@ -481,7 +505,7 @@ mod tests {
                 hash: original_hash,
                 pattern: "foo".to_string(),
                 mode: MatchMode::Literal,
-                generation: 2,
+                generation: 1,
             }))
             .unwrap();
         let r2 = result_rx.recv_timeout(Duration::from_secs(2)).unwrap();

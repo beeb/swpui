@@ -79,7 +79,6 @@ pub struct App {
     pub preview_wanted: WantedSet,
     pub preview_cmd_tx: mpsc::Sender<PreviewCommand>,
     pub preview_result_rx: mpsc::Receiver<PreviewResult>,
-    pub preview_generation: u64,
 }
 
 impl App {
@@ -151,7 +150,6 @@ impl App {
             preview_wanted,
             preview_cmd_tx,
             preview_result_rx,
-            preview_generation: 0,
         })
     }
 
