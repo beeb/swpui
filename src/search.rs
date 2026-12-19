@@ -285,11 +285,8 @@ impl SearchWorker {
                     return Ok(());
                 };
 
-                let Ok(matches) =
-                    find_matches_in_content(&content, &pattern, &match_count, MAX_MATCHES)
-                else {
-                    return Ok(());
-                };
+                let matches =
+                    find_matches_in_content(&content, &pattern, &match_count, MAX_MATCHES);
 
                 if !matches.is_empty() {
                     let content_hash = FileHash::from_bytes(content.as_bytes());
@@ -336,9 +333,9 @@ pub fn find_matches_in_content(
     pattern: &Pattern,
     match_count: &AtomicUsize,
     max_matches: usize,
-) -> anyhow::Result<Vec<MatchInfo>> {
+) -> Vec<MatchInfo> {
     if matches!(pattern, Pattern::Empty) || match_count.load(Ordering::Relaxed) >= max_matches {
-        return Ok(Vec::new());
+        return Vec::new();
     }
 
     let raw_matches = find_byte_ranges(content, pattern);
@@ -352,7 +349,7 @@ pub fn find_matches_in_content(
         match_count.fetch_add(1, Ordering::Relaxed);
     }
 
-    Ok(matches)
+    matches
 }
 
 /// A match's byte range plus any captured groups (empty for non-regex patterns).
@@ -533,8 +530,7 @@ mod tests {
             &Pattern::new("foo", MatchMode::Literal).unwrap(),
             &AtomicUsize::new(0),
             usize::MAX,
-        )
-        .unwrap();
+        );
         assert_eq!(matches.len(), 2);
         assert_eq!(
             &content[matches[0].byte_range.start..matches[0].byte_range.end],
@@ -554,8 +550,7 @@ mod tests {
             &Pattern::new(r"hello \w+", MatchMode::Regex).unwrap(),
             &AtomicUsize::new(0),
             usize::MAX,
-        )
-        .unwrap();
+        );
         assert_eq!(matches.len(), 2);
         assert_eq!(
             &content[matches[0].byte_range.start..matches[0].byte_range.end],
@@ -577,8 +572,7 @@ mod tests {
             &Pattern::new("foo.*", MatchMode::Regex).unwrap(),
             &AtomicUsize::new(0),
             usize::MAX,
-        )
-        .unwrap();
+        );
         assert_eq!(matches.len(), 1);
         assert_eq!(
             &content[matches[0].byte_range.start..matches[0].byte_range.end],
@@ -594,8 +588,7 @@ mod tests {
             &Pattern::new("", MatchMode::Literal).unwrap(),
             &AtomicUsize::new(0),
             usize::MAX,
-        )
-        .unwrap();
+        );
         assert!(matches.is_empty());
     }
 
@@ -612,8 +605,7 @@ mod tests {
             &Pattern::new("foo", MatchMode::Literal).unwrap(),
             &AtomicUsize::new(0),
             usize::MAX,
-        )
-        .unwrap();
+        );
         assert_eq!(matches[0].byte_range.start, 6);
         assert_eq!(matches[0].byte_range.end, 9);
     }

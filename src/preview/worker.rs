@@ -108,18 +108,7 @@ impl PreviewRequest {
                 }
             };
             let counter = AtomicUsize::new(0);
-            let new_matches =
-                match find_matches_in_content(&content, &pattern, &counter, MAX_MATCHES) {
-                    Ok(m) => m,
-                    Err(e) => {
-                        let _ = result_tx.send(PreviewResult::Error {
-                            path: self.path,
-                            generation: self.generation,
-                            message: e.to_string(),
-                        });
-                        return;
-                    }
-                };
+            let new_matches = find_matches_in_content(&content, &pattern, &counter, MAX_MATCHES);
             if new_matches.is_empty() {
                 // file is not interesting anymore, no matches
                 let _ = result_tx.send(PreviewResult::Removed {

@@ -43,8 +43,7 @@ fn full_search_and_replace_workflow() {
         &Pattern::new("hello", MatchMode::Literal).unwrap(),
         &AtomicUsize::new(0),
         usize::MAX,
-    )
-    .unwrap();
+    );
     assert_eq!(matches.len(), 2);
 
     let new_content = apply_replacements(&content, &matches, "hi", MatchMode::Literal).unwrap();
@@ -62,8 +61,7 @@ fn regex_search_and_replace() {
         &Pattern::new(r"foo\d+", MatchMode::Regex).unwrap(),
         &AtomicUsize::new(0),
         usize::MAX,
-    )
-    .unwrap();
+    );
     assert_eq!(matches.len(), 2);
     let new_content = apply_replacements(content, &matches, "replaced", MatchMode::Regex).unwrap();
     assert_eq!(new_content, "replaced bar456 replaced\n");
@@ -77,8 +75,7 @@ fn skip_preserves_matches() {
         &Pattern::new("aaa", MatchMode::Literal).unwrap(),
         &AtomicUsize::new(0),
         usize::MAX,
-    )
-    .unwrap();
+    );
     assert_eq!(matches.len(), 2);
 
     // skip the first match
@@ -98,8 +95,7 @@ fn multiline_search_and_replace_workflow() {
         &Pattern::new(r"bar\nbaz", MatchMode::RegexMultiline).unwrap(),
         &AtomicUsize::new(0),
         usize::MAX,
-    )
-    .unwrap();
+    );
     assert_eq!(matches.len(), 1);
     assert_eq!(&content[matches[0].byte_range], "bar\nbaz");
 
