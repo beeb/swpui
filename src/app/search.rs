@@ -9,7 +9,6 @@ use tracing::debug;
 use crate::{
     app::App,
     glob::{GlobErrorOrigin, GlobFilters},
-    path::ResponsivePath,
     search::{SearchRequest, SearchResult, WorkerCommand},
     utils::results_mem_bytes,
 };
@@ -22,10 +21,8 @@ impl App {
             match result {
                 SearchResult::FileMatches {
                     generation,
-                    mut file_matches,
+                    file_matches,
                 } if generation == self.generation => {
-                    file_matches.responsive_path =
-                        ResponsivePath::new(&file_matches.path, Some(&self.root)).ok();
                     self.results.push(file_matches);
                 }
                 SearchResult::Complete {

@@ -82,7 +82,7 @@ pub enum SearchResult {
 #[derive(Debug, Clone)]
 pub struct FileMatches {
     pub path: PathBuf,
-    pub responsive_path: Option<ResponsivePath>,
+    pub responsive_path: ResponsivePath,
     pub matches: Vec<MatchInfo>,
     pub hash: FileHash,
 }
@@ -272,6 +272,7 @@ impl SearchWorker {
         let cancelled = &self.cancelled;
         let result_tx = &self.result_tx;
         let file_list = &self.file_list;
+        let root = &self.root;
         self.pool.install(|| {
             let _ = file_list.par_iter().try_for_each(|path| {
                 if cancelled.load(Ordering::Relaxed)
@@ -296,7 +297,7 @@ impl SearchWorker {
                         generation: request.generation,
                         file_matches: FileMatches {
                             path: path.clone(),
-                            responsive_path: None,
+                            responsive_path: ResponsivePath::new(path, root),
                             matches,
                             hash: content_hash,
                         },
@@ -505,7 +506,7 @@ mod tests {
     fn file_matches_match_count() {
         let fm = FileMatches {
             path: PathBuf::from("test.rs"),
-            responsive_path: None,
+            responsive_path: ResponsivePath::new("test.rs", ""),
             matches: vec![
                 MatchInfo {
                     byte_range: Range::from(0..3),

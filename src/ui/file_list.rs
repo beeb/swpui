@@ -91,9 +91,7 @@ pub fn render(app: &mut App, frame: &mut Frame, area: Rect) {
                 #[expect(clippy::cast_possible_truncation)]
                 let label = fm
                     .responsive_path
-                    .as_ref()
-                    .map(|p| p.to_width(inner_width.saturating_sub(suffix.len() as u16)))
-                    .unwrap_or(fm.path.to_string_lossy().into());
+                    .to_width(inner_width.saturating_sub(suffix.len() as u16));
                 let label = format!("{label}{suffix}");
                 if dimmed {
                     ListItem::new(Line::styled(label, Style::default().dim()))
