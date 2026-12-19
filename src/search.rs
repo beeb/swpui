@@ -198,7 +198,7 @@ impl SearchWorker {
             .unwrap_or_else(|_| Override::empty());
         let walker = WalkBuilder::new(&self.root)
             .filter_entry(move |entry| {
-                if entry.path().is_dir() && entry.path().file_name().unwrap_or_default() == ".git" {
+                if entry.file_name() == ".git" {
                     return false;
                 }
                 // the globs are checked here rather than via WalkBuilder::overrides so that
@@ -658,6 +658,17 @@ mod tests {
 
         drop(cmd_tx);
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn skips_git_file_and_dir() {
+        let dir = create_test_dir(&[
+            ("a.txt", "needle\n"),
+            (".git/config", "needle\n"),
+            ("sub/.git", "gitdir: needle\n"),
+        ]);
+        let paths = matched_paths(&dir, walk_opts(&[], &[]));
+        assert_eq!(paths, vec![PathBuf::from("a.txt")]);
     }
 
     #[test]
