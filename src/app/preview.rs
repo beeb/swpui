@@ -45,7 +45,6 @@ impl App {
             };
             let byte_ranges: Box<[Range<usize>]> =
                 fm.matches.iter().map(|m| m.byte_range).collect();
-            self.preview_generation += 1;
             let _ = self
                 .preview_cmd_tx
                 .send(PreviewCommand::Request(PreviewRequest {
@@ -54,7 +53,7 @@ impl App {
                     hash: fm.hash,
                     pattern: pattern.clone(),
                     mode,
-                    generation: self.preview_generation,
+                    generation: self.generation,
                 }));
         }
         self.preview
@@ -63,6 +62,10 @@ impl App {
 
     pub fn poll_preview_results(&mut self) {
         while let Ok(result) = self.preview_result_rx.try_recv() {
+            if result.generation() != self.generation {
+                // made for an older search
+                continue;
+            }
             let active = self
                 .results
                 .get(self.selected_file())

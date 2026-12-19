@@ -2,7 +2,7 @@ use std::{
     fs,
     io::Write as _,
     range::Range,
-    sync::atomic::AtomicUsize,
+    sync::{atomic::AtomicUsize, mpsc},
     time::{Duration, Instant},
 };
 
@@ -12,6 +12,7 @@ use swpui::{
     config::{ConfigResult, MatchMode, Options},
     glob::GlobFilters,
     hash::FileHash,
+    preview::PreviewResult,
     replace::{apply_replacements, effective_replacement, write_file},
     search::{FileMatches, Pattern, find_matches_in_content},
     types::{MatchInfo, Pane},
@@ -277,4 +278,37 @@ fn single_apply_refuses_stale_file() {
     app.apply_single_match();
     assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz foo\n");
     assert!(app.status_message.is_some());
+}
+
+#[test]
+fn stale_preview_result_ignored() {
+    let dir = create_test_dir(&[("a.txt", "foo\n")]);
+    let path = dir.path().join("a.txt");
+    let mut app = test_app(&dir);
+    app.generation = 2;
+    app.results.push(FileMatches {
+        path: path.clone(),
+        responsive_path: None,
+        matches: vec![MatchInfo::new(Range::from(0..3), Box::new([]))],
+        hash: FileHash::from_bytes(b"foo\n"),
+    });
+    let (tx, rx) = mpsc::channel();
+    app.preview_result_rx = rx;
+
+    // a result from the previous search must not remove the file
+    tx.send(PreviewResult::Removed {
+        path: path.clone(),
+        generation: 1,
+    })
+    .unwrap();
+    app.poll_preview_results();
+    assert_eq!(app.results.len(), 1);
+
+    tx.send(PreviewResult::Removed {
+        path,
+        generation: 2,
+    })
+    .unwrap();
+    app.poll_preview_results();
+    assert!(app.results.is_empty());
 }
