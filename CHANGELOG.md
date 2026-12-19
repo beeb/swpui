@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.12.0] - 2026-12-19
+
+### Changed
+
+- build replaced file content in a single pass ([#67](https://github.com/beeb/swpui/pull/67)) - ([98c4fc1](https://github.com/beeb/swpui/commit/98c4fc1e4cfac930ec6187ef768776c6207b180e))
+- replace ByteRange with std::range::Range ([#68](https://github.com/beeb/swpui/pull/68)) - ([707c53f](https://github.com/beeb/swpui/commit/707c53f9eef98be8ae193e27b68d9fa80ec17429))
+- skip canonicalize for result display paths ([#73](https://github.com/beeb/swpui/pull/73)) - ([b879104](https://github.com/beeb/swpui/commit/b8791043b8aa87f0398896407b74f2fa95d87de7))
+- count matches only for visible rows ([#74](https://github.com/beeb/swpui/pull/74)) - ([b047a92](https://github.com/beeb/swpui/commit/b047a92efad1bd77975d93be2adec54c72a2dfc9))
+- return a plain Vec from find_matches_in_content ([#76](https://github.com/beeb/swpui/pull/76)) - ([59320e7](https://github.com/beeb/swpui/commit/59320e7207a1edaaa58a03e506397393d80d0e13))
+- use result indexes in dispatch_preview ([#77](https://github.com/beeb/swpui/pull/77)) - ([b7488df](https://github.com/beeb/swpui/commit/b7488df041441c8d7c6b20e16f35c0558edb74c7))
+- simplify the end-line lookup and drop GlobFilters::is_empty ([#82](https://github.com/beeb/swpui/pull/82)) - ([40483c1](https://github.com/beeb/swpui/commit/40483c13b1979c6642f8a6999c927aa9b0078b5a))
+
+### Fixed
+
+- **(apply)** keep skip flags after applying a single match ([#79](https://github.com/beeb/swpui/pull/79)) - ([17641f2](https://github.com/beeb/swpui/commit/17641f28080d2295fb0e4abee35d288f6c9215d6))
+- **(preview)** remove the u16 scroll limit ([#80](https://github.com/beeb/swpui/pull/80)) - ([930ae4a](https://github.com/beeb/swpui/commit/930ae4af67894fbca7daf1fde7a1b2ff904c0c2b))
+- **(replace)** always turn $$ into $ in regex mode ([#81](https://github.com/beeb/swpui/pull/81)) - ([3bb107c](https://github.com/beeb/swpui/commit/3bb107c5ff967f431cdd05b23cfe97b2860470b9))
+- **(search)** skip binary files and drop dead spinner widget ([#84](https://github.com/beeb/swpui/pull/84)) - ([1f685f7](https://github.com/beeb/swpui/commit/1f685f709098695c54450f6b66bf5027d91ffa33))
+- check file hash just before single-match replace ([#65](https://github.com/beeb/swpui/pull/65)) - ([0afc5e7](https://github.com/beeb/swpui/commit/0afc5e7cb27c68a4d5dc24403c24ec7e81ad8672))
+- ignore stale preview results ([#69](https://github.com/beeb/swpui/pull/69)) - ([e10488b](https://github.com/beeb/swpui/commit/e10488b65efd66194c2c1c72fc65c710b4e34cf8))
+- skip `.git` files in worktrees and submodules ([#70](https://github.com/beeb/swpui/pull/70)) - ([65f958e](https://github.com/beeb/swpui/commit/65f958e5bb861a1ff59b239153747495ceb50598))
+- re-sort files after partial apply ([#71](https://github.com/beeb/swpui/pull/71)) - ([55e39b3](https://github.com/beeb/swpui/commit/55e39b3c0295c0d916b44a1235adc4624917cddc))
+- don't rewrite files with every match skipped ([#72](https://github.com/beeb/swpui/pull/72)) - ([fa630db](https://github.com/beeb/swpui/commit/fa630dba593248b457df1270f32bd4e5d88314f3))
+- fix spacing in changelog template ([#83](https://github.com/beeb/swpui/pull/83)) - ([c9e6a6c](https://github.com/beeb/swpui/commit/c9e6a6cde1875020471bce61d431e86476583d99))
+
+### Removed
+
+- **(search)** remove Arc and reuse the pool thread count ([#78](https://github.com/beeb/swpui/pull/78)) - ([3b53373](https://github.com/beeb/swpui/commit/3b53373772dc51b15ee879148dcede34fe4b15b2))
+- remove the unused overlap check ([#75](https://github.com/beeb/swpui/pull/75)) - ([19299ec](https://github.com/beeb/swpui/commit/19299ec080d92631d3a958421169ebec526f013f))
+
+
+
+
+**Full Changelog**: [0.11.0...0.12.0](https://github.com/beeb/swpui/compare/v0.11.0...v0.12.0)
+
+
 ## [0.11.0] - 2026-12-19
 
 ### Changed
