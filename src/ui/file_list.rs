@@ -74,18 +74,12 @@ pub fn render(app: &mut App, frame: &mut Frame, area: Rect) {
         .iter()
         .enumerate()
         .map(|(i, fm)| {
-            let active = fm.active_match_count();
-            let dimmed = Some(i) != selected && active == 0;
-
-            // only format paths for visible items
+            // only format visible items
             if i < offset || i >= visible_end {
-                let item = ListItem::new("");
-                if dimmed {
-                    item.style(Style::default().dim())
-                } else {
-                    item
-                }
+                ListItem::new("")
             } else {
+                let active = fm.active_match_count();
+                let dimmed = Some(i) != selected && active == 0;
                 let total = fm.matches.len();
                 let suffix = format!(" ({active}/{total})");
                 #[expect(clippy::cast_possible_truncation)]
