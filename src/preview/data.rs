@@ -79,14 +79,11 @@ impl PreviewMatch {
             .map(|i| ContextLine::from_content(content, line_starts, i))
             .collect();
 
-        let line_idx_end = if range.end - range.start > 1024 {
-            line_starts.partition_point(|&s| s < range.end) - 1
-        } else {
-            line_starts[line_idx + 1..]
-                .iter()
-                .position(|&s| s >= range.end)
-                .map_or(num_lines - 1, |pos| line_idx + pos)
-        };
+        // `max` keeps an empty match at the start of a line on that line
+        let line_idx_end = line_starts
+            .partition_point(|&s| s < range.end)
+            .saturating_sub(1)
+            .max(line_idx);
 
         let context_after: Box<[ContextLine]> = ((line_idx_end + 1)
             ..=(line_idx_end + CONTEXT_LINES).min(num_lines.saturating_sub(1)))
@@ -332,6 +329,14 @@ mod tests {
         };
         assert_eq!(*line_number_start, 1);
         assert_eq!(matched_lines.len(), 2);
+    }
+
+    #[test]
+    fn build_preview_empty_match_at_line_start() {
+        let data = PreviewData::new("foo\nbar\nbaz\n", &[Range::from(4..4)]);
+        let m = &data.matches[0];
+        assert_matches!(m.kind, PreviewMatchKind::SingleLine { line_number: 2, .. });
+        assert_eq!(&*m.context_after[0].content, "baz");
     }
 
     #[test]

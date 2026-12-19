@@ -69,11 +69,6 @@ impl GlobFilters {
         })
     }
 
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.include.is_empty() && self.exclude.is_empty()
-    }
-
     /// Split a comma-separated glob list, ignoring commas inside braces.
     fn split_globs(input: &str) -> Vec<String> {
         let mut parts = Vec::new();
@@ -140,7 +135,7 @@ mod tests {
     #[test]
     fn parse_empty() {
         let f = GlobFilters::parse("", "  ");
-        assert!(f.is_empty());
+        assert_eq!(f, GlobFilters::default());
     }
 
     #[test]
