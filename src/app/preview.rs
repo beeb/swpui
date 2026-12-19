@@ -82,13 +82,18 @@ impl App {
                     data,
                     ..
                 } => {
-                    let is_active = Some(&path) == active.as_ref();
-                    self.preview.set_data(path.clone(), data);
                     let Some(fm) = self.results.iter_mut().find(|fm| fm.path == path) else {
                         continue;
                     };
+                    if fm.hash == content_hash {
+                        // `apply_single_match` already updated the matches for this content
+                        // a fresh search would lose the state of which matches are skipped
+                        continue;
+                    }
                     fm.matches = matches;
                     fm.hash = content_hash;
+                    let is_active = Some(&path) == active.as_ref();
+                    self.preview.set_data(path, data);
                     if is_active {
                         self.preview.reset_position();
                         self.preview.set_loading(false);

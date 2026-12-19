@@ -13,7 +13,7 @@ use swpui::{
     glob::GlobFilters,
     hash::FileHash,
     path::ResponsivePath,
-    preview::PreviewResult,
+    preview::{PreviewResult, data::PreviewData},
     replace::{apply_replacements, effective_replacement, write_file},
     search::{FileMatches, Pattern, find_matches_in_content},
     types::{MatchInfo, Pane},
@@ -250,8 +250,8 @@ fn glob_typing_rebuild() {
 }
 
 #[test]
-fn single_apply_refuses_stale_file() {
-    let content = "foo foo\n";
+fn single_apply_keeps_skips() {
+    let content = "foo foo foo\n";
     let dir = create_test_dir(&[("a.txt", content)]);
     let path = dir.path().join("a.txt");
     let mut app = test_app(&dir);
@@ -263,18 +263,58 @@ fn single_apply_refuses_stale_file() {
         matches: vec![
             MatchInfo::new(Range::from(0..3), Box::new([])),
             MatchInfo::new(Range::from(4..7), Box::new([])),
+            MatchInfo {
+                skip: true,
+                ..MatchInfo::new(Range::from(8..11), Box::new([]))
+            },
         ],
         hash: FileHash::from_bytes(content.as_bytes()),
     });
     app.file_list.select(Some(0));
 
     app.apply_single_match();
-    assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz foo\n");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz foo foo\n");
 
-    // the second match still has its old offsets, so the write must be refused
+    // the second match must use the shifted offsets
     app.apply_single_match();
-    assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz foo\n");
-    assert!(app.status_message.is_some());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz barbaz foo\n");
+    assert!(app.status_message.is_none());
+
+    // the skipped match must stay skipped
+    app.apply_file();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz barbaz foo\n");
+}
+
+#[test]
+fn late_update_keeps_skips() {
+    let content = "foo foo\n";
+    let dir = create_test_dir(&[("a.txt", content)]);
+    let path = dir.path().join("a.txt");
+    let mut app = test_app(&dir);
+    let hash = FileHash::from_bytes(content.as_bytes());
+    app.results.push(FileMatches {
+        path: path.clone(),
+        responsive_path: ResponsivePath::new(&path, dir.path()),
+        matches: vec![MatchInfo {
+            skip: true,
+            ..MatchInfo::new(Range::from(4..7), Box::new([]))
+        }],
+        hash,
+    });
+    let (tx, rx) = mpsc::channel();
+    app.preview_result_rx = rx;
+
+    // a fresh search of content the app already knows must not reset the skip flags
+    tx.send(PreviewResult::Updated {
+        path,
+        generation: app.generation,
+        matches: vec![MatchInfo::new(Range::from(4..7), Box::new([]))],
+        hash,
+        data: PreviewData::new(content, &[Range::from(4..7)]).into(),
+    })
+    .unwrap();
+    app.poll_preview_results();
+    assert!(app.results[0].matches[0].skip);
 }
 
 #[test]
