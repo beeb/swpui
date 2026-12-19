@@ -43,6 +43,7 @@ impl App {
                 self.results.swap_remove(i);
                 self.invalidate_preview_for(&p);
             }
+            self.results.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         }
         self.clamp_selection();
         self.dispatch_preview();
