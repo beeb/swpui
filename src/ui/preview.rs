@@ -318,10 +318,7 @@ impl StatefulWidget for Preview<'_> {
                 .v_scroll(&mut state.scroll),
         );
 
-        #[expect(clippy::cast_possible_truncation)]
-        Paragraph::new(lines)
-            .scroll((offset as u16, 0))
-            .render(inner, buf);
+        Paragraph::new(lines).render(inner, buf);
     }
 }
 

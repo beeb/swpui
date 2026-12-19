@@ -7,7 +7,7 @@ use ratatui::{
 
 use crate::{
     config::MatchMode,
-    preview::data::{CONTEXT_LINES, ContextLine, PreviewData, PreviewMatch, PreviewMatchKind},
+    preview::data::{ContextLine, PreviewData, PreviewMatch, PreviewMatchKind},
     replace::Replacement,
     types::MatchInfo,
     utils::TruncatedLine,
@@ -209,11 +209,14 @@ impl<'a> PreviewBuilder<'a> {
         }
     }
 
-    /// Generate the set of lines for the preview.
+    /// Generate the preview lines in `visible_range`.
     pub fn build(&self, visible_range: Range<usize>) -> Vec<Line<'static>> {
-        let mut lines: Vec<Line<'static>> =
-            Vec::with_capacity(self.matches.len() * CONTEXT_LINES * 2 + 3);
+        let mut lines: Vec<Line<'static>> = Vec::new();
         let separator: String = "\u{2500}".repeat(self.inner_width as usize);
+        // preview line where the next match starts, with its separator
+        let mut start = 0;
+        // number of lines above the view that were not built
+        let mut skipped = 0;
 
         for (match_idx, (info, preview)) in self
             .matches
@@ -221,46 +224,47 @@ impl<'a> PreviewBuilder<'a> {
             .zip(self.data.matches.iter())
             .enumerate()
         {
+            if start >= visible_range.end {
+                break;
+            }
+            let height = usize::from(match_idx > 0) + preview.line_count(info, self.replacement);
+            let end = start + height;
+            start = end;
+            if end <= visible_range.start {
+                skipped += height;
+                continue;
+            }
             let is_selected = self.selected == Some(match_idx);
 
             if match_idx > 0 {
                 lines.push(Line::styled(separator.clone(), Style::default().dim()));
             }
 
-            // skip expensive formatting for matches entirely outside the visible range
-            if lines.len() >= visible_range.end {
-                let n = preview.line_count(info, self.replacement);
-                lines.extend((0..n).map(|_| Line::default()));
-            } else {
-                lines.extend(self.context_lines(&preview.context_before, info.skip));
+            lines.extend(self.context_lines(&preview.context_before, info.skip));
 
-                let (ctx, range) = preview.match_context();
-                let effective_replacement =
-                    Replacement::new(info, &ctx, range, self.replacement, self.mode).compute();
-                match &preview.kind {
-                    PreviewMatchKind::SingleLine { .. } => {
-                        lines.push(self.match_line(
-                            info,
-                            preview,
-                            &effective_replacement,
-                            is_selected,
-                        ));
-                    }
-                    PreviewMatchKind::MultiLine { matched_lines, .. } => {
-                        lines.extend(self.multiline_match_lines(
-                            info,
-                            preview,
-                            matched_lines,
-                            &effective_replacement,
-                            is_selected,
-                        ));
-                    }
+            let (ctx, range) = preview.match_context();
+            let effective_replacement =
+                Replacement::new(info, &ctx, range, self.replacement, self.mode).compute();
+            match &preview.kind {
+                PreviewMatchKind::SingleLine { .. } => {
+                    lines.push(self.match_line(info, preview, &effective_replacement, is_selected));
                 }
-
-                lines.extend(self.context_lines(&preview.context_after, info.skip));
+                PreviewMatchKind::MultiLine { matched_lines, .. } => {
+                    lines.extend(self.multiline_match_lines(
+                        info,
+                        preview,
+                        matched_lines,
+                        &effective_replacement,
+                        is_selected,
+                    ));
+                }
             }
+
+            lines.extend(self.context_lines(&preview.context_after, info.skip));
         }
 
+        // the first built match can start above the view
+        lines.drain(..(visible_range.start - skipped).min(lines.len()));
         lines
     }
 
@@ -640,5 +644,35 @@ mod tests {
         assert_eq!(indicator.content.as_ref(), ">");
         assert!(!indicator.style.add_modifier.contains(Modifier::BOLD));
         assert!(!line_number.style.add_modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn build_returns_visible_lines() {
+        let matches = vec![make_info(), make_info(), make_info()];
+        let data = PreviewData {
+            matches: vec![
+                make_preview_single("aaa", 0, 3),
+                make_preview_single("bbb", 0, 3),
+                make_preview_single("ccc", 0, 3),
+            ]
+            .into(),
+            size: 0,
+        };
+        let builder = test_builder(&matches, &data, "", MatchMode::Literal);
+        // lines: aaa, separator, bbb, separator, ccc
+        let text = |l: &Line| {
+            l.spans
+                .iter()
+                .map(|s| s.content.as_ref())
+                .collect::<String>()
+        };
+        let lines = builder.build(1..3);
+        assert_eq!(lines.len(), 2);
+        assert!(text(&lines[0]).starts_with('\u{2500}'));
+        assert!(text(&lines[1]).contains("bbb"));
+        // the view starts inside a match: its separator is cut off
+        let lines = builder.build(2..3);
+        assert_eq!(lines.len(), 1);
+        assert!(text(&lines[0]).contains("bbb"));
     }
 }
