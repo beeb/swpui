@@ -44,7 +44,7 @@ fn full_search_and_replace_workflow() {
     .unwrap();
     assert_eq!(matches.len(), 2);
 
-    let new_content = apply_replacements(content, &matches, "hi", MatchMode::Literal);
+    let new_content = apply_replacements(&content, &matches, "hi", MatchMode::Literal).unwrap();
     assert_eq!(new_content, "hi world\nhi rust\n");
 
     write_file(&path, &new_content).unwrap();
@@ -62,7 +62,7 @@ fn regex_search_and_replace() {
     )
     .unwrap();
     assert_eq!(matches.len(), 2);
-    let new_content = apply_replacements(content, &matches, "replaced", MatchMode::Regex);
+    let new_content = apply_replacements(content, &matches, "replaced", MatchMode::Regex).unwrap();
     assert_eq!(new_content, "replaced bar456 replaced\n");
 }
 
@@ -80,7 +80,7 @@ fn skip_preserves_matches() {
 
     // skip the first match
     matches[0].skip = true;
-    let new_content = apply_replacements(content, &matches, "ccc", MatchMode::Literal);
+    let new_content = apply_replacements(content, &matches, "ccc", MatchMode::Literal).unwrap();
     assert_eq!(new_content, "aaa bbb ccc\n");
 }
 
@@ -102,7 +102,7 @@ fn multiline_search_and_replace_workflow() {
 
     let replacement = effective_replacement(r"BAR\nBAZ", MatchMode::RegexMultiline);
     let new_content =
-        apply_replacements(content, &matches, &replacement, MatchMode::RegexMultiline);
+        apply_replacements(&content, &matches, &replacement, MatchMode::RegexMultiline).unwrap();
     assert_eq!(new_content, "hello\nfoo BAR\nBAZ qux\nend\n");
 
     write_file(&path, &new_content).unwrap();

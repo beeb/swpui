@@ -1,3 +1,5 @@
+use std::range::Range;
+
 use ratatui::layout::{Position, Rect};
 
 /// A half-open `[start, end)` byte range within a file's content.
@@ -24,8 +26,11 @@ impl ByteRange {
     }
 
     #[must_use]
-    pub fn as_range(self) -> std::ops::Range<usize> {
-        self.start..self.end
+    pub fn as_range(self) -> Range<usize> {
+        Range {
+            start: self.start,
+            end: self.end,
+        }
     }
 }
 

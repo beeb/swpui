@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cmp::Reverse, io::Write as _, ops::Range, path::Path};
+use std::{borrow::Cow, io::Write as _, path::Path, range::Range};
 
 use convert_case::{Case, Casing as _};
 
@@ -35,13 +35,13 @@ impl<'c, 'r> Replacement<'c, 'r> {
     pub fn new(
         info: &'r MatchInfo,
         content: &'c str,
-        match_range: Range<usize>,
+        match_range: impl Into<Range<usize>>,
         repl_template: &'r str,
         mode: MatchMode,
     ) -> Self {
         Self {
             content,
-            match_range,
+            match_range: match_range.into(),
             repl_template,
             mode,
             captures: &info.captures,
@@ -91,7 +91,7 @@ impl<'c, 'r> Replacement<'c, 'r> {
                             result.push_str(cap);
                         } else if idx == 0 {
                             // `$0` falls back to the full match when no capture groups were collected
-                            result.push_str(&self.content[self.match_range.clone()]);
+                            result.push_str(&self.content[self.match_range]);
                         }
                     }
                     _ => result.push('$'),
@@ -192,32 +192,41 @@ impl<'c, 'r> Replacement<'c, 'r> {
             .find(|&(_, c)| c.is_alphanumeric())
             .map_or(end, |(i, c)| end + i + c.len_utf8());
 
-        new_start..new_end
+        Range {
+            start: new_start,
+            end: new_end,
+        }
     }
 }
 
+/// Replace all matches that are not skipped, and return the new content.
+///
+/// Returns `None` if a match range is out of bounds, splits a char, or overlaps
+/// the previous match.
 #[must_use]
 pub fn apply_replacements(
-    content: impl Into<String>,
+    content: &str,
     matches: &[MatchInfo],
     replacement: &str,
     mode: MatchMode,
-) -> String {
+) -> Option<String> {
     let mut active: Vec<&MatchInfo> = matches.iter().filter(|m| !m.skip).collect();
-    let mut result = content.into();
-    if active.is_empty() {
-        return result;
-    }
+    active.sort_unstable_by_key(|m| m.byte_range.start);
 
-    // sort by byte offset in descending order so we can replace from the end
-    active.sort_unstable_by_key(|m| Reverse(m.byte_range.start));
-
+    let mut result = String::with_capacity(content.len());
+    let mut last = 0;
     for m in active {
         let match_range = m.byte_range.as_range();
-        let repl = Replacement::new(m, &result, match_range.clone(), replacement, mode).compute();
-        result.replace_range(match_range, &repl);
+        // `get` returns `None` when the match starts before the end
+        let before = content.get(last..match_range.start)?;
+        let _ = content.get(match_range)?;
+        let repl = Replacement::new(m, content, match_range, replacement, mode).compute();
+        result.push_str(before);
+        result.push_str(&repl);
+        last = match_range.end;
     }
-    result
+    result.push_str(content.get(last..)?);
+    Some(result)
 }
 
 #[must_use]
@@ -294,7 +303,7 @@ fn detect_case(s: &str) -> Option<Case<'static>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{assert_matches, fs};
+    use std::{assert_matches, fs, ops};
 
     use super::*;
     use crate::types::ByteRange;
@@ -317,7 +326,7 @@ mod tests {
     fn case_aware<'a>(
         info: &'a MatchInfo,
         content: &'a str,
-        range: Range<usize>,
+        range: ops::Range<usize>,
         repl: &'a str,
     ) -> Cow<'a, str> {
         Replacement::new(info, content, range, repl, MatchMode::CaseAware).compute()
@@ -327,16 +336,18 @@ mod tests {
         Replacement::new(info, "", 0..0, template, MatchMode::Regex).compute()
     }
 
-    fn word(content: &str, range: Range<usize>) -> Range<usize> {
+    fn word(content: &str, range: ops::Range<usize>) -> ops::Range<usize> {
         let info = make_match(range.start, range.end);
-        Replacement::new(&info, content, range, "", MatchMode::Literal).expand_to_word()
+        Replacement::new(&info, content, range, "", MatchMode::Literal)
+            .expand_to_word()
+            .into()
     }
 
     #[test]
     fn apply_single_replacement() {
         let content = "hello world";
         let matches = vec![make_match(6, 11)];
-        let result = apply_replacements(content, &matches, "rust", MatchMode::Literal);
+        let result = apply_replacements(content, &matches, "rust", MatchMode::Literal).unwrap();
         assert_eq!(result, "hello rust");
     }
 
@@ -344,7 +355,7 @@ mod tests {
     fn apply_multiple_replacements() {
         let content = "foo bar foo baz foo";
         let matches = vec![make_match(0, 3), make_match(8, 11), make_match(16, 19)];
-        let result = apply_replacements(content, &matches, "qux", MatchMode::Literal);
+        let result = apply_replacements(content, &matches, "qux", MatchMode::Literal).unwrap();
         assert_eq!(result, "qux bar qux baz qux");
     }
 
@@ -352,7 +363,7 @@ mod tests {
     fn skipped_matches_are_not_replaced() {
         let content = "foo bar foo";
         let matches = vec![make_match(0, 3), make_skipped_match(8, 11)];
-        let result = apply_replacements(content, &matches, "baz", MatchMode::Literal);
+        let result = apply_replacements(content, &matches, "baz", MatchMode::Literal).unwrap();
         assert_eq!(result, "baz bar foo");
     }
 
@@ -360,7 +371,7 @@ mod tests {
     fn empty_replacement_deletes_text() {
         let content = "hello world";
         let matches = vec![make_match(5, 11)];
-        let result = apply_replacements(content, &matches, "", MatchMode::Literal);
+        let result = apply_replacements(content, &matches, "", MatchMode::Literal).unwrap();
         assert_eq!(result, "hello");
     }
 
@@ -368,7 +379,7 @@ mod tests {
     fn no_active_matches_returns_original() {
         let content = "hello world";
         let matches = vec![make_skipped_match(0, 5)];
-        let result = apply_replacements(content, &matches, "bye", MatchMode::Literal);
+        let result = apply_replacements(content, &matches, "bye", MatchMode::Literal).unwrap();
         assert_eq!(result, "hello world");
     }
 
@@ -636,18 +647,37 @@ mod tests {
     }
 
     #[test]
+    fn invalid_ranges_return_none() {
+        let mode = MatchMode::Literal;
+        assert!(apply_replacements("foo", &[make_match(2, 5)], "x", mode).is_none());
+        // byte 1 is inside the two-byte char `é`
+        assert!(apply_replacements("éa", &[make_match(1, 3)], "x", mode).is_none());
+        let overlap = [make_match(0, 3), make_match(2, 4)];
+        assert!(apply_replacements("abcd", &overlap, "x", mode).is_none());
+    }
+
+    #[test]
     fn case_aware_apply_replacements() {
         let content = "Hello hello";
         let matches = vec![make_match(0, 5), make_match(6, 11)];
-        let result = apply_replacements(content, &matches, "world", MatchMode::CaseAware);
+        let result = apply_replacements(content, &matches, "world", MatchMode::CaseAware).unwrap();
         assert_eq!(result, "World world");
+    }
+
+    #[test]
+    fn case_aware_uses_original_content() {
+        // each match must see the original text around it, not the already replaced text
+        let matches = vec![make_match(0, 3), make_match(3, 6)];
+        let result = apply_replacements("fooFoo", &matches, "x_y", MatchMode::CaseAware).unwrap();
+        assert_eq!(result, "xYXY");
     }
 
     #[test]
     fn case_aware_substring_in_camel_case_identifier() {
         let content = "fooBar";
         let matches = vec![make_match(0, 3)];
-        let result = apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware);
+        let result =
+            apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware).unwrap();
         assert_eq!(result, "newThingBar");
     }
 
@@ -655,7 +685,8 @@ mod tests {
     fn case_aware_substring_in_upper_snake_identifier() {
         let content = "FOO_BAR_BAZ";
         let matches = vec![make_match(4, 7)];
-        let result = apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware);
+        let result =
+            apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware).unwrap();
         assert_eq!(result, "FOO_NEW_THING_BAZ");
     }
 
@@ -663,7 +694,8 @@ mod tests {
     fn case_aware_substring_in_kebab_case_identifier() {
         let content = "foo-bar-baz";
         let matches = vec![make_match(4, 7)];
-        let result = apply_replacements(content, &matches, "qux_thing", MatchMode::CaseAware);
+        let result =
+            apply_replacements(content, &matches, "qux_thing", MatchMode::CaseAware).unwrap();
         assert_eq!(result, "foo-qux-thing-baz");
     }
 
@@ -671,7 +703,7 @@ mod tests {
     fn case_aware_substring_in_middle() {
         let content = "fooBarBaz";
         let matches = vec![make_match(3, 6)];
-        let result = apply_replacements(content, &matches, "qux", MatchMode::CaseAware);
+        let result = apply_replacements(content, &matches, "qux", MatchMode::CaseAware).unwrap();
         assert_eq!(result, "fooQuxBaz");
     }
 
@@ -679,7 +711,8 @@ mod tests {
     fn case_aware_multi_word_replacement_in_middle() {
         let content = "fooBarBaz";
         let matches = vec![make_match(3, 6)];
-        let result = apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware);
+        let result =
+            apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware).unwrap();
         assert_eq!(result, "fooNewThingBaz");
     }
 
@@ -687,7 +720,8 @@ mod tests {
     fn case_aware_substring_in_pascal_case_identifier() {
         let content = "FooBar";
         let matches = vec![make_match(0, 3)];
-        let result = apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware);
+        let result =
+            apply_replacements(content, &matches, "new_thing", MatchMode::CaseAware).unwrap();
         assert_eq!(result, "NewThingBar");
     }
 
@@ -836,7 +870,7 @@ mod tests {
             captures: vec![Box::from("foo bar"), Box::from("foo"), Box::from("bar")].into(),
             ..make_match(0, 7)
         }];
-        let result = apply_replacements(content, &matches, "$2 $1", MatchMode::Regex);
+        let result = apply_replacements(content, &matches, "$2 $1", MatchMode::Regex).unwrap();
         assert_eq!(result, "bar foo");
     }
 
