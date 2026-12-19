@@ -302,7 +302,7 @@ mod tests {
     fn ready_when_hash_matches() {
         let dir = TempDir::new().unwrap();
         let path = write_file(&dir, "a.txt", "hello world\n");
-        let hash = FileHash::new(&path).unwrap();
+        let hash = FileHash::from_bytes(&fs::read(&path).unwrap());
 
         let (cmd_tx, result_rx, wanted, _handle) = setup();
         if let Ok(mut slots) = wanted.write() {
@@ -338,7 +338,7 @@ mod tests {
     fn drops_request_when_path_not_wanted() {
         let dir = TempDir::new().unwrap();
         let path = write_file(&dir, "a.txt", "hello\n");
-        let hash = FileHash::new(&path).unwrap();
+        let hash = FileHash::from_bytes(&fs::read(&path).unwrap());
 
         let (cmd_tx, result_rx, _wanted, _handle) = setup();
 
@@ -448,7 +448,7 @@ mod tests {
         // must return Updated, not the stale cached Ready
         let dir = TempDir::new().unwrap();
         let path = write_file(&dir, "a.txt", "foo\n");
-        let original_hash = FileHash::new(&path).unwrap();
+        let original_hash = FileHash::from_bytes(&fs::read(&path).unwrap());
 
         let (cmd_tx, result_rx, wanted, _handle) = setup();
         if let Ok(mut slots) = wanted.write() {

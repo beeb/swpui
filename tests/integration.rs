@@ -12,8 +12,8 @@ use swpui::{
     glob::GlobFilters,
     hash::FileHash,
     replace::{apply_replacements, effective_replacement, write_file},
-    search::{Pattern, find_matches_in_content},
-    types::Pane,
+    search::{FileMatches, Pattern, find_matches_in_content},
+    types::{ByteRange, MatchInfo, Pane},
 };
 
 fn create_test_dir(files: &[(&str, &str)]) -> tempfile::TempDir {
@@ -49,18 +49,6 @@ fn full_search_and_replace_workflow() {
 
     write_file(&path, &new_content).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "hi world\nhi rust\n");
-}
-
-#[test]
-fn stale_file_prevents_write() {
-    let dir = create_test_dir(&[("test.txt", "original content\n")]);
-    let path = dir.path().join("test.txt");
-    let hash = FileHash::new(&path).unwrap();
-
-    // Modify externally
-    fs::write(&path, "someone else changed this\n").unwrap();
-
-    assert!(!hash.matches(&path).unwrap());
 }
 
 #[test]
@@ -260,4 +248,32 @@ fn glob_typing_rebuild() {
     app.handle_key(key(KeyCode::Char('*'), KeyModifiers::NONE));
     assert_eq!(app.include_input.text(), "*");
     assert!(app.pending_rebuild);
+}
+
+#[test]
+fn single_apply_refuses_stale_file() {
+    let content = "foo foo\n";
+    let dir = create_test_dir(&[("a.txt", content)]);
+    let path = dir.path().join("a.txt");
+    let mut app = test_app(&dir);
+    app.options.match_mode = MatchMode::Literal;
+    app.replace_input.set_text("barbaz");
+    app.results.push(FileMatches {
+        path: path.clone(),
+        responsive_path: None,
+        matches: vec![
+            MatchInfo::new(ByteRange::new(0, 3), Box::new([])),
+            MatchInfo::new(ByteRange::new(4, 7), Box::new([])),
+        ],
+        hash: FileHash::from_bytes(content.as_bytes()),
+    });
+    app.file_list.select(Some(0));
+
+    app.apply_single_match();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz foo\n");
+
+    // the second match still has its old offsets, so the write must be refused
+    app.apply_single_match();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "barbaz foo\n");
+    assert!(app.status_message.is_some());
 }

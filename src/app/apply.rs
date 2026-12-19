@@ -1,6 +1,8 @@
 use std::{fs, slice};
 
-use crate::{app::App, config::MatchMode, replace, search::FileMatches};
+use crate::{
+    app::App, config::MatchMode, hash::FileHash, replace, search::FileMatches, types::MatchInfo,
+};
 
 impl App {
     pub fn toggle_skip_file(&mut self) {
@@ -26,7 +28,9 @@ impl App {
                 ));
                 continue;
             }
-            if let Err(e) = Self::apply_to_file(fm, &replacement, self.options.match_mode) {
+            if let Err(e) =
+                Self::apply_to_file(fm, &fm.matches, &replacement, self.options.match_mode)
+            {
                 self.status_message = Some(format!("{}: {e}", fm.path.display()));
             } else {
                 to_remove.push((i, fm.path.clone()));
@@ -56,7 +60,8 @@ impl App {
             return;
         }
         let path_to_remove = fm.path.clone();
-        if let Err(e) = Self::apply_to_file(fm, &replacement, self.options.match_mode) {
+        if let Err(e) = Self::apply_to_file(fm, &fm.matches, &replacement, self.options.match_mode)
+        {
             self.status_message = Some(e.to_string());
         } else {
             self.results.remove(sel);
@@ -79,20 +84,12 @@ impl App {
         if m.skip {
             return;
         }
-        let content = match fs::read_to_string(&fm.path) {
-            Ok(c) => c,
-            Err(e) => {
-                self.status_message = Some(format!("{}: {e}", fm.path.display()));
-                return;
-            }
-        };
-        let new_content = replace::apply_replacements(
-            content,
+        if let Err(e) = Self::apply_to_file(
+            fm,
             slice::from_ref(m),
             &replacement,
             self.options.match_mode,
-        );
-        if let Err(e) = replace::write_file(&fm.path, &new_content) {
+        ) {
             self.status_message = Some(format!("{}: {e}", fm.path.display()));
             return;
         }
@@ -108,12 +105,18 @@ impl App {
         self.dispatch_preview();
     }
 
-    fn apply_to_file(fm: &FileMatches, replacement: &str, mode: MatchMode) -> anyhow::Result<()> {
-        if !fm.hash.matches(&fm.path)? {
+    /// Apply `matches` to the file of `fm`, unless the file changed since it was searched.
+    fn apply_to_file(
+        fm: &FileMatches,
+        matches: &[MatchInfo],
+        replacement: &str,
+        mode: MatchMode,
+    ) -> anyhow::Result<()> {
+        let content = fs::read_to_string(&fm.path)?;
+        if FileHash::from_bytes(content.as_bytes()) != fm.hash {
             anyhow::bail!("file modified externally, skipping");
         }
-        let content = fs::read_to_string(&fm.path)?;
-        let new_content = replace::apply_replacements(content, &fm.matches, replacement, mode);
+        let new_content = replace::apply_replacements(content, matches, replacement, mode);
         replace::write_file(&fm.path, &new_content)?;
         Ok(())
     }
