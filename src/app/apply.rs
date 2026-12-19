@@ -21,6 +21,9 @@ impl App {
             replace::effective_replacement(self.replace_input.text(), self.options.match_mode);
         let mut to_remove = Vec::with_capacity(self.results.len());
         for (i, fm) in self.results.iter().enumerate() {
+            if fm.active_match_count() == 0 {
+                continue;
+            }
             if replace::has_overlapping_matches(&fm.matches) {
                 self.status_message = Some(format!(
                     "Overlapping matches in {}, skipping",
@@ -61,7 +64,9 @@ impl App {
             return;
         }
         let path_to_remove = fm.path.clone();
-        if let Err(e) = Self::apply_to_file(fm, &fm.matches, &replacement, self.options.match_mode)
+        if fm.active_match_count() > 0
+            && let Err(e) =
+                Self::apply_to_file(fm, &fm.matches, &replacement, self.options.match_mode)
         {
             self.status_message = Some(e.to_string());
         } else {
