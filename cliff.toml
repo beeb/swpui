@@ -13,15 +13,13 @@ body = """
     {% for commit in commits | filter(attribute="scope") | sort(attribute="scope") %}
         - **({{commit.scope}})**{% if commit.breaking %} [**breaking**]{% endif %} \
             {{ commit.message }} - ([{{ commit.id | truncate(length=7, end="") }}]($REPO/commit/{{ commit.id }}))
-    {% endfor %}
-    {% raw %}\n{% endraw %}\
+    {%- endfor %}
     {%- for commit in commits %}
-        {%- if commit.scope -%}
-        {% else -%}
-            - {% if commit.breaking %} [**breaking**]{% endif %} \
+        {%- if not commit.scope %}
+            - {% if commit.breaking %}[**breaking**] {% endif %}\
                 {{ commit.message }} - ([{{ commit.id | truncate(length=7, end="") }}]($REPO/commit/{{ commit.id }}))
-        {% endif -%}
-    {% endfor -%}
+        {%- endif %}
+    {%- endfor %}
 {% endfor %}\n
 {% if version %}
     {% if previous.version %}
