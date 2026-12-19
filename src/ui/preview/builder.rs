@@ -376,7 +376,7 @@ impl<'a> PreviewBuilder<'a> {
         let prefix = &matched_lines[0][..preview.match_col_start];
         let suffix = matched_lines
             .last()
-            .map_or("", |l| &l[preview.match_col_end..]);
+            .map_or_default(|l| &l[preview.match_col_end..]);
         let line_number_start = match &preview.kind {
             PreviewMatchKind::MultiLine {
                 line_number_start, ..

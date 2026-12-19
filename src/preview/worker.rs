@@ -271,7 +271,7 @@ fn path_is_wanted(wanted: &WantedSet, path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Write as _, sync::mpsc, time::Duration};
+    use std::{assert_matches, io::Write as _, sync::mpsc, time::Duration};
 
     use tempfile::TempDir;
 
@@ -417,7 +417,7 @@ mod tests {
             .unwrap();
 
         let result = result_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(matches!(result, PreviewResult::Removed { .. }));
+        assert_matches!(result, PreviewResult::Removed { .. });
     }
 
     #[test]
@@ -438,7 +438,7 @@ mod tests {
             }))
             .unwrap();
         let result = result_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(matches!(result, PreviewResult::Error { .. }));
+        assert_matches!(result, PreviewResult::Error { .. });
     }
 
     #[test]
@@ -467,10 +467,7 @@ mod tests {
             }))
             .unwrap();
         let r1 = result_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(
-            matches!(r1, PreviewResult::Ready { .. }),
-            "expected Ready, got {r1:?}"
-        );
+        assert_matches!(r1, PreviewResult::Ready { .. });
 
         // modify the file externally
         write_file(&dir, "a.txt", "foo bar\n");
@@ -487,9 +484,6 @@ mod tests {
             }))
             .unwrap();
         let r2 = result_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(
-            matches!(r2, PreviewResult::Updated { .. }),
-            "expected Updated (file changed externally), got {r2:?}"
-        );
+        assert_matches!(r2, PreviewResult::Updated { .. }, "file changed externally");
     }
 }

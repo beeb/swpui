@@ -245,7 +245,7 @@ impl App {
                 let count = self
                     .results
                     .get(self.selected_file())
-                    .map_or(0, |fm| fm.matches.len());
+                    .map_or_default(|fm| fm.matches.len());
                 if matches!(dir, ScrollDir::Down) {
                     self.preview.move_down(count);
                 } else {
@@ -305,7 +305,7 @@ impl App {
 
     fn handle_preview_key(&mut self, key: KeyEvent) {
         let sel = self.selected_file();
-        let match_count = self.results.get(sel).map_or(0, |fm| fm.matches.len());
+        let match_count = self.results.get(sel).map_or_default(|fm| fm.matches.len());
         let outcome = self.preview.handle_key_event(match_count, key);
         match outcome {
             preview::PreviewOutcome::Used => {}

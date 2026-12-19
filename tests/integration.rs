@@ -1,5 +1,3 @@
-#![expect(clippy::unwrap_used)]
-
 use std::{
     fs,
     io::Write as _,

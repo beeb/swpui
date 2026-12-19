@@ -235,7 +235,7 @@ pub fn write_file(path: impl AsRef<Path>, content: &str) -> anyhow::Result<()> {
     // the same filesystem and the original directory's behavior is preserved
     let dir = path
         .parent()
-        .filter(|p| !p.as_os_str().is_empty())
+        .filter(|p| !p.is_empty())
         .unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     tmp.write_all(content.as_bytes())?;
@@ -294,7 +294,7 @@ fn detect_case(s: &str) -> Option<Case<'static>> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{assert_matches, fs};
 
     use super::*;
     use crate::types::ByteRange;
@@ -461,10 +461,10 @@ mod tests {
             case_aware(&info, "foobar", 0..6, "baz_qux").as_ref(),
             "baz_qux"
         );
-        assert!(matches!(
+        assert_matches!(
             case_aware(&info, "foobar", 0..6, "baz_qux"),
             Cow::Borrowed(_)
-        ));
+        );
     }
 
     #[test]
@@ -492,30 +492,24 @@ mod tests {
             case_aware(&info, "foo_bar", 0..7, "baz_qux").as_ref(),
             "baz_qux"
         );
-        assert!(matches!(
+        assert_matches!(
             case_aware(&info, "foo_bar", 0..7, "baz_qux"),
             Cow::Borrowed(_)
-        ));
+        );
     }
 
     #[test]
     fn case_aware_empty_matched() {
         let info = make_match(0, 0);
         assert_eq!(case_aware(&info, "", 0..0, "bar").as_ref(), "bar");
-        assert!(matches!(
-            case_aware(&info, "", 0..0, "bar"),
-            Cow::Borrowed(_)
-        ));
+        assert_matches!(case_aware(&info, "", 0..0, "bar"), Cow::Borrowed(_));
     }
 
     #[test]
     fn case_aware_empty_replacement() {
         let info = make_match(0, 3);
         assert_eq!(case_aware(&info, "Foo", 0..3, "").as_ref(), "");
-        assert!(matches!(
-            case_aware(&info, "Foo", 0..3, ""),
-            Cow::Borrowed(_)
-        ));
+        assert_matches!(case_aware(&info, "Foo", 0..3, ""), Cow::Borrowed(_));
     }
 
     #[test]
@@ -700,7 +694,7 @@ mod tests {
     #[test]
     fn expand_no_escapes_borrows() {
         let s = "hello world";
-        assert!(matches!(expand_escape_sequences(s), Cow::Borrowed(_)));
+        assert_matches!(expand_escape_sequences(s), Cow::Borrowed(_));
     }
 
     #[test]
@@ -765,13 +759,13 @@ mod tests {
             captures: vec![Box::from("full")].into(),
             ..make_match(0, 0)
         };
-        assert!(matches!(expand(&info, "no refs"), Cow::Borrowed(_)));
+        assert_matches!(expand(&info, "no refs"), Cow::Borrowed(_));
     }
 
     #[test]
     fn captures_empty_captures_borrows() {
         let info = make_match(0, 0);
-        assert!(matches!(expand(&info, "$1 ref"), Cow::Borrowed(_)));
+        assert_matches!(expand(&info, "$1 ref"), Cow::Borrowed(_));
     }
 
     #[test]
@@ -851,7 +845,7 @@ mod tests {
         let info = make_match(0, 5);
         let out = Replacement::new(&info, "hello world", 0..5, "bye", MatchMode::Literal).compute();
         assert_eq!(out.as_ref(), "bye");
-        assert!(matches!(out, Cow::Borrowed(_)));
+        assert_matches!(out, Cow::Borrowed(_));
     }
 
     #[test]

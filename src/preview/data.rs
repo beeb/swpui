@@ -156,7 +156,7 @@ impl PreviewMatch {
                     .map(AsRef::as_ref)
                     .collect::<Vec<&str>>()
                     .join("\n");
-                let last_line_len = matched_lines.last().map_or(0, |l| l.len());
+                let last_line_len = matched_lines.last().map_or_default(|l| l.len());
                 let end = stitched.len() - (last_line_len - self.match_col_end);
                 (Cow::Owned(stitched), self.match_col_start..end)
             }
@@ -274,7 +274,7 @@ fn truncate_around_match(line: &str, col_start: usize, col_end: usize) -> (Box<s
                 .count()
                 .saturating_sub(MAX_CONTEXT_CHARS),
         )
-        .map_or(0, |(i, _)| i);
+        .map_or_default(|(i, _)| i);
 
     let keep_end = line
         .char_indices()
@@ -290,6 +290,8 @@ fn truncate_around_match(line: &str, col_start: usize, col_end: usize) -> (Box<s
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -300,10 +302,7 @@ mod tests {
         let m = &data.matches[0];
         assert_eq!(m.match_col_start, 0);
         assert_eq!(m.match_col_end, 5);
-        assert!(matches!(
-            m.kind,
-            PreviewMatchKind::SingleLine { line_number: 1, .. }
-        ));
+        assert_matches!(m.kind, PreviewMatchKind::SingleLine { line_number: 1, .. });
     }
 
     #[test]
