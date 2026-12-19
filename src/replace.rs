@@ -229,15 +229,6 @@ pub fn apply_replacements(
     Some(result)
 }
 
-#[must_use]
-pub fn has_overlapping_matches(matches: &[MatchInfo]) -> bool {
-    let mut active: Vec<&MatchInfo> = matches.iter().filter(|m| !m.skip).collect();
-    active.sort_unstable_by_key(|m| m.byte_range.start);
-    active
-        .array_windows()
-        .any(|[w0, w1]| w0.byte_range.end > w1.byte_range.start)
-}
-
 pub fn write_file(path: impl AsRef<Path>, content: &str) -> anyhow::Result<()> {
     let path = path.as_ref();
     // place the temp file next to the target so that `persist` (rename) stays on
@@ -380,24 +371,6 @@ mod tests {
         let matches = vec![make_skipped_match(0, 5)];
         let result = apply_replacements(content, &matches, "bye", MatchMode::Literal).unwrap();
         assert_eq!(result, "hello world");
-    }
-
-    #[test]
-    fn detect_overlapping_matches() {
-        let matches = vec![make_match(0, 5), make_match(3, 8)];
-        assert!(has_overlapping_matches(&matches));
-    }
-
-    #[test]
-    fn non_overlapping_matches() {
-        let matches = vec![make_match(0, 3), make_match(5, 8)];
-        assert!(!has_overlapping_matches(&matches));
-    }
-
-    #[test]
-    fn adjacent_matches_are_not_overlapping() {
-        let matches = vec![make_match(0, 3), make_match(3, 6)];
-        assert!(!has_overlapping_matches(&matches));
     }
 
     #[test]

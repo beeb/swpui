@@ -24,13 +24,6 @@ impl App {
             if fm.active_match_count() == 0 {
                 continue;
             }
-            if replace::has_overlapping_matches(&fm.matches) {
-                self.status_message = Some(format!(
-                    "Overlapping matches in {}, skipping",
-                    fm.path.display()
-                ));
-                continue;
-            }
             if let Err(e) =
                 Self::apply_to_file(fm, &fm.matches, &replacement, self.options.match_mode)
             {
@@ -59,10 +52,6 @@ impl App {
         let Some(fm) = self.results.get(sel) else {
             return;
         };
-        if replace::has_overlapping_matches(&fm.matches) {
-            self.status_message = Some(format!("Overlapping matches in {}", fm.path.display()));
-            return;
-        }
         let path_to_remove = fm.path.clone();
         if fm.active_match_count() > 0
             && let Err(e) =
